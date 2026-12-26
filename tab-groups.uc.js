@@ -246,6 +246,13 @@
       }
       .zsg-compact:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
       .zsg-compact[aria-disabled="true"] { cursor: default; }
+      .zsg-compact:has(.zsg-compact-icon[hidden])::before { content: attr(data-initial); }
+      .zsg-compact-icon {
+        width: 16px;
+        height: 16px;
+        object-fit: contain;
+        pointer-events: none;
+      }
       .zsg-header:not([zsg-closed], [zsg-empty], [zsg-chevron-hidden]) .zsg-compact::after {
         content: "⌄";
       }
@@ -616,6 +623,73 @@
     return list;
   }
 
+  function committedSitePages(site, tabs) {
+    const pages = new Set();
+    for (const tab of tabs) {
+      const spec = tab.linkedBrowser?.currentURI?.spec;
+      if (spec && /^https?:\/\//i.test(spec)) {
+        const host = new URL(spec).hostname;
+        if (host === site || host === `www.${site}`) {
+          pages.add(spec);
+        }
+      }
+    }
+    return pages;
+  }
+
+  async function savedSiteFavicon(site, pages) {
+    const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+    const roots = [`https://${site}/`, `https://www.${site}/`, `http://${site}/`, `http://www.${site}/`];
+    for (const spec of new Set([...pages, ...roots])) {
+      const favicon = await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(spec));
+      let image = favicon?.dataURI?.spec;
+      if (!image) {
+        continue;
+      }
+      if (/^data:image\/svg\+xml[;,]/i.test(image)) {
+        const { getMozRemoteImageURL } = ChromeUtils.importESModule("moz-src:///toolkit/modules/FaviconUtils.sys.mjs");
+        image = getMozRemoteImageURL(image, { size: Math.floor(16 * window.devicePixelRatio), stretch: false });
+      }
+      return { image, fromOpenPage: pages.has(spec) };
+    }
+    return null;
+  }
+
+  const compactIconRequests = new WeakMap();
+  const ICON_RETRY_MS = 1000;
+
+  async function updateCompactIcon(icon, site, tabs) {
+    // The raw tab image can belong to the previous page during navigation.
+    const pages = site ? committedSitePages(site, tabs) : new Set();
+    const pageKey = [...pages].join("\n");
+    const previous = compactIconRequests.get(icon);
+    if (previous?.site === site && previous.pageKey === pageKey && Date.now() < previous.retryAfter) {
+      return;
+    }
+    const request = { site, pageKey, retryAfter: Infinity };
+    compactIconRequests.set(icon, request);
+    if (previous?.site !== site) {
+      icon.hidden = true;
+      icon.removeAttribute("src");
+    }
+    if (site) {
+      const favicon = await savedSiteFavicon(site, pages).catch(() => null);
+      if (compactIconRequests.get(icon) !== request) {
+        return;
+      }
+      if (!favicon) {
+        icon.hidden = true;
+        icon.removeAttribute("src");
+      } else if (favicon.image !== icon.getAttribute("src")) {
+        icon.hidden = true;
+        icon.setAttribute("src", favicon.image);
+      }
+      if (!favicon || (pages.size && !favicon.fromOpenPage)) {
+        request.retryAfter = Date.now() + ICON_RETRY_MS;
+      }
+    }
+  }
+
   // Cached color for a website: "#rrggbb", "" (icon has no clear color),
   // or undefined (not worked out yet).
   // (A part of a site, like github.com/you, uses the website's icon.)
@@ -845,6 +919,12 @@
     const compact = document.createElement("button");
     compact.className = "zsg-compact";
     compact.type = "button";
+    const icon = document.createElement("img");
+    icon.className = "zsg-compact-icon";
+    icon.alt = "";
+    icon.hidden = true;
+    icon.addEventListener("load", () => { icon.hidden = !icon.naturalWidth; });
+    compact.append(icon);
     // Zen handles these keys in the system group using its last focused tab or folder.
     compact.addEventListener("keydown", e => {
       if (e.key === "Enter" || e.key === " ") {
@@ -938,7 +1018,10 @@
     header.toggleAttribute("zsg-closed", folded);
     header.toggleAttribute("zsg-empty", !count);
     const compact = header.querySelector(".zsg-compact");
-    compact.textContent = Array.from(label)[0]?.toUpperCase() ?? "?";
+    compact.setAttribute("data-initial", Array.from(label)[0]?.toUpperCase() ?? "?");
+    const site = siteHost(section.sites[0]);
+    const oneDomain = site && section.sites.every(entry => siteHost(entry) === site);
+    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), oneDomain ? site : "", tabs);
     const title = `${label} · ${count} ${count === 1 ? "tab" : "tabs"}`;
     compact.setAttribute("title", title);
     if (compactTooltip?.anchorNode === compact) {
@@ -2126,10 +2209,16 @@
       }
     });
     tabContainer.addEventListener("TabSelect", e => unmarkNew(e.target));
+    let iconRefresh;
     tabContainer.addEventListener("TabAttrModified", e => {
-      if (unsureSites.size && e.detail?.changed?.includes("image")) {
+      if (!e.detail?.changed?.includes("image")) {
+        return;
+      }
+      if (unsureSites.size) {
         retryUnsureColors();
       }
+      clearTimeout(iconRefresh);
+      iconRefresh = setTimeout(schedule, ICON_RETRY_MS * 2);
     });
 
     const { STATE_START, STATE_STOP, STATE_IS_DOCUMENT } = Ci.nsIWebProgressListener;

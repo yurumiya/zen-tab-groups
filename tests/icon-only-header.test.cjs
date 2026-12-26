@@ -11,6 +11,7 @@ function element(localName) {
   const children = [];
   const node = {
     localName,
+    dataset: {},
     classList: { contains: name => node.className === name },
     style: { removeProperty() {}, setProperty() {} },
     addEventListener(type, listener, { mozSystemGroup } = {}) {
@@ -31,21 +32,31 @@ function element(localName) {
   return node;
 }
 
-function setup() {
+function setup(getFaviconForPage = async () => null, now = Date.now) {
   const prefs = new Map();
   const context = {
     Components: { stack: { filename: "file:///tab-groups.uc.js" } },
+    Date: { now },
+    ChromeUtils: {
+      importESModule: url => url.includes("FaviconUtils")
+        ? { getMozRemoteImageURL: raw => "moz-remote-image://?" + new URLSearchParams({ url: raw }) }
+        : { PlacesUtils: { favicons: { getFaviconForPage } } },
+    },
     URL,
+    window: { devicePixelRatio: 1 },
     document: { createElement: element, createXULElement: element },
     getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
-    Services: { prefs: {
-      getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
-      setStringPref: (name, value) => prefs.set(name, value),
-    } },
+    Services: {
+      io: { newURI: spec => ({ spec, host: new URL(spec).hostname, pathQueryRef: new URL(spec).pathname }) },
+      prefs: {
+        getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
+        setStringPref: (name, value) => prefs.set(name, value),
+      },
+    },
   };
-  const { makeHeader, updateHeader, layoutSection, getCollapsed } = runInNewContext(script.replace(
+  const { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL } = runInNewContext(script.replace(
     "whenReady(init);",
-    "animated = (_container, change) => change(); return { makeHeader, updateHeader, layoutSection, getCollapsed };",
+    "animated = (_container, change) => change(); return { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL };",
   ), context);
   const header = makeHeader("Social");
   const section = { kind: "collection", name: "Social", sites: ["reddit.com", "facebook.com"] };
@@ -55,10 +66,24 @@ function setup() {
     layout(container) {
       layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
     },
-    update(count, folded) {
+    update(count, folded, sites = section.sites, ...faviconTabs) {
       const tabs = Array.from({ length: count }, () => element("tab"));
       tabs[0]?.setAttribute("selected", "");
-      updateHeader(header, section, tabs, { collapsed: new Set(folded ? ["Social"] : []) }, {});
+      faviconTabs.forEach((faviconTab, index) => {
+        const tab = tabs[index];
+        tab.linkedBrowser = { currentURI: {
+          host: faviconTab.host,
+          spec: `https://${faviconTab.host}${faviconTab.path ?? "/"}`,
+          pathQueryRef: faviconTab.path ?? "/",
+        } };
+        if (faviconTab.icon) {
+          tab.setAttribute("image", faviconTab.icon);
+        }
+        if (faviconTab.pending) {
+          pendingURL.set(tab.linkedBrowser, faviconTab.pending);
+        }
+      });
+      updateHeader(header, { ...section, sites }, tabs, { collapsed: new Set(folded ? ["Social"] : []) }, {});
     },
   };
 }
@@ -118,4 +143,169 @@ test("a folded group counts all live split-view tabs, even the selected or non-m
   layout(container);
   const header = container.querySelector(".zsg-header");
   assert.equal(header.querySelector(".zsg-compact").getAttribute("data-count"), "2");
+});
+
+test("a single-domain group uses the committed page's saved favicon; a multi-domain group keeps its initial", async () => {
+  const saved = "data:image/png;base64,page";
+  const { header, update } = setup(async uri =>
+    uri.spec === "https://www.youtube.com/watch" ? { dataURI: { spec: saved } } : null,
+  );
+  const button = header.querySelector(".zsg-compact");
+  const icon = button.querySelector(".zsg-compact-icon");
+  assert.ok(icon, "missing compact favicon");
+  const tab = { host: "www.youtube.com", path: "/watch" };
+  update(1, true, ["youtube.com"], tab);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+  assert.equal(icon.hidden, true);
+  icon.naturalWidth = 16;
+  icon.load();
+  assert.equal(icon.hidden, false);
+
+  update(1, true, ["youtube.com", "example.org"], tab);
+  assert.equal(icon.getAttribute("src"), null);
+  assert.equal(icon.hidden, true);
+  assert.equal(button.getAttribute("data-initial"), "S");
+});
+
+test("an empty group uses a saved favicon without borrowing an icon from a different host", async () => {
+  const saved = "data:image/png;base64,saved";
+  const { header, update } = setup(async uri =>
+    uri.spec === "https://www.youtube.com/" ? { dataURI: { spec: saved } } : null,
+  );
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  assert.ok(icon, "missing compact favicon");
+  update(0, false, ["youtube.com"]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+
+  update(1, false, ["example.org"], { host: "work.example.org", icon: "data:image/png;base64,subdomain" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), null);
+  assert.equal(icon.hidden, true);
+});
+
+test("a cache miss is retried after the favicon becomes available", async () => {
+  let now = 0;
+  let favicon = null;
+  const { header, update } = setup(async () => favicon, () => now);
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  update(0, false, ["youtube.com"]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), null);
+  const saved = "data:image/png;base64,later";
+  favicon = { dataURI: { spec: saved } };
+  now = 500;
+  update(0, false, ["youtube.com"]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), null);
+  now = 1001;
+  update(0, false, ["youtube.com"]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+});
+
+test("two paths on one host use that site's safely decoded SVG favicon", async () => {
+  const svg = "data:image/svg+xml;base64,svg";
+  const { header, update } = setup(async uri =>
+    uri.spec === "https://github.com/" ? { dataURI: { spec: svg } } : null,
+  );
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  update(0, false, ["github.com/team-a", "github.com/team-b"]);
+  await new Promise(resolve => setImmediate(resolve));
+  const src = icon.getAttribute("src");
+  assert.ok(src?.startsWith("moz-remote-image:"), "SVG must use Zen's remote image decoder");
+  assert.equal(new URL(src).searchParams.get("url"), svg);
+});
+
+test("a pending navigation cannot lend the previous site's favicon to its destination", async () => {
+  const saved = "data:image/png;base64,main";
+  const { header, update } = setup(async uri =>
+    uri.spec === "https://youtube.com/" ? { dataURI: { spec: saved } } : null,
+  );
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  update(1, false, ["youtube.com"], {
+    host: "music.youtube.com",
+    icon: "data:image/png;base64,music",
+    pending: "https://youtube.com/watch",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+});
+
+test("an old lookup cannot replace a newer favicon after leaving and returning to the same domain", async () => {
+  const requests = [];
+  const { header, update } = setup(() => new Promise(resolve => requests.push(resolve)));
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  update(0, false, ["youtube.com"]);
+  update(0, false, ["youtube.com", "example.org"]);
+  update(0, false, ["youtube.com"]);
+  requests[1]({ dataURI: { spec: "data:image/png;base64,new" } });
+  await new Promise(resolve => setImmediate(resolve));
+  requests[0]({ dataURI: { spec: "data:image/png;base64,old" } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), "data:image/png;base64,new");
+});
+
+test("a root fallback stays visible while retrying the page's favicon", async () => {
+  let now = 0;
+  const rootIcon = "data:image/png;base64,root";
+  const pageIcon = "data:image/png;base64,page";
+  const saved = new Map([["https://youtube.com/", rootIcon]]);
+  const { header, update } = setup(async uri => {
+    const icon = saved.get(uri.spec);
+    return icon ? { dataURI: { spec: icon } } : null;
+  }, () => now);
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  const tab = { host: "www.youtube.com", path: "/watch" };
+  update(1, false, ["youtube.com"], tab);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), rootIcon);
+  icon.naturalWidth = 16;
+  icon.load();
+
+  now = 1001;
+  saved.set("https://www.youtube.com/watch", pageIcon);
+  update(1, false, ["youtube.com"], tab);
+  assert.equal(icon.getAttribute("src"), rootIcon);
+  assert.equal(icon.hidden, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), pageIcon);
+});
+
+test("a cached second tab can supply the favicon when the first tab has none", async () => {
+  const saved = "data:image/png;base64,second";
+  const queries = [];
+  const { header, update } = setup(async uri => {
+    queries.push(uri.spec);
+    return uri.spec === "https://www.youtube.com/second" ? { dataURI: { spec: saved } } : null;
+  });
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  const first = { host: "www.youtube.com", path: "/first" };
+  const second = { host: "www.youtube.com", path: "/second" };
+  update(3, false, ["youtube.com"], first, first, second);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+  assert.deepEqual(queries, ["https://www.youtube.com/first", "https://www.youtube.com/second"]);
+});
+
+test("a finished cache miss restores the initial after same-site navigation", async () => {
+  const saved = "data:image/png;base64,original";
+  const { header, update } = setup(async uri =>
+    uri.spec === "https://www.youtube.com/first" ? { dataURI: { spec: saved } } : null,
+  );
+  const button = header.querySelector(".zsg-compact");
+  const icon = button.querySelector(".zsg-compact-icon");
+  update(1, false, ["youtube.com"], { host: "www.youtube.com", path: "/first" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+  icon.naturalWidth = 16;
+  icon.load();
+
+  update(1, false, ["youtube.com"], { host: "www.youtube.com", path: "/second" });
+  assert.equal(icon.hidden, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), null);
+  assert.equal(icon.hidden, true);
+  assert.equal(button.getAttribute("data-initial"), "S");
 });
