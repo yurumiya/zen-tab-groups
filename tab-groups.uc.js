@@ -623,36 +623,36 @@
     return list;
   }
 
-  function committedSitePage(site, tabs) {
+  function committedSitePages(site, tabs) {
+    const pages = new Set();
     for (const tab of tabs) {
       const spec = tab.linkedBrowser?.currentURI?.spec;
       if (spec && /^https?:\/\//i.test(spec)) {
         const host = new URL(spec).hostname;
         if (host === site || host === `www.${site}`) {
-          return spec;
+          pages.add(spec);
         }
       }
     }
-    return "";
+    return pages;
   }
 
-  async function savedSiteFavicon(site, page) {
+  async function savedSiteFavicon(site, pages) {
     const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
-    const pages = new Set([page, `https://${site}/`, `https://www.${site}/`, `http://${site}/`, `http://www.${site}/`]);
-    pages.delete("");
-    for (const spec of pages) {
+    const roots = [`https://${site}/`, `https://www.${site}/`, `http://${site}/`, `http://www.${site}/`];
+    for (const spec of new Set([...pages, ...roots])) {
       const favicon = await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(spec));
-      const image = favicon?.dataURI?.spec;
+      let image = favicon?.dataURI?.spec;
       if (!image) {
         continue;
       }
       if (/^data:image\/svg\+xml[;,]/i.test(image)) {
         const { getMozRemoteImageURL } = ChromeUtils.importESModule("moz-src:///toolkit/modules/FaviconUtils.sys.mjs");
-        return getMozRemoteImageURL(image, { size: Math.floor(16 * window.devicePixelRatio), stretch: false });
+        image = getMozRemoteImageURL(image, { size: Math.floor(16 * window.devicePixelRatio), stretch: false });
       }
-      return image;
+      return { image, fromOpenPage: pages.has(spec) };
     }
-    return "";
+    return null;
   }
 
   const compactIconRequests = new WeakMap();
@@ -660,23 +660,28 @@
 
   async function updateCompactIcon(icon, site, tabs) {
     // The raw tab image can belong to the previous page during navigation.
-    const page = site ? committedSitePage(site, tabs) : "";
+    const pages = site ? committedSitePages(site, tabs) : new Set();
+    const pageKey = [...pages].join("\n");
     const previous = compactIconRequests.get(icon);
-    if (previous?.site === site && previous.page === page && Date.now() < previous.retryAfter) {
+    if (previous?.site === site && previous.pageKey === pageKey && Date.now() < previous.retryAfter) {
       return;
     }
-    const request = { site, page, retryAfter: Infinity };
+    const request = { site, pageKey, retryAfter: Infinity };
     compactIconRequests.set(icon, request);
-    icon.hidden = true;
-    icon.removeAttribute("src");
+    if (previous?.site !== site) {
+      icon.hidden = true;
+      icon.removeAttribute("src");
+    }
     if (site) {
-      const favicon = await savedSiteFavicon(site, page).catch(() => "");
+      const favicon = await savedSiteFavicon(site, pages).catch(() => null);
       if (compactIconRequests.get(icon) !== request) {
         return;
       }
-      if (favicon) {
-        icon.setAttribute("src", favicon);
-      } else {
+      if (favicon && favicon.image !== icon.getAttribute("src")) {
+        icon.hidden = true;
+        icon.setAttribute("src", favicon.image);
+      }
+      if (!favicon || (pages.size && !favicon.fromOpenPage)) {
         request.retryAfter = Date.now() + ICON_RETRY_MS;
       }
     }

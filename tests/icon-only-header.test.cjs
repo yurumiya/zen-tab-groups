@@ -66,22 +66,23 @@ function setup(getFaviconForPage = async () => null, now = Date.now) {
     layout(container) {
       layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
     },
-    update(count, folded, sites = section.sites, faviconTab) {
+    update(count, folded, sites = section.sites, ...faviconTabs) {
       const tabs = Array.from({ length: count }, () => element("tab"));
       tabs[0]?.setAttribute("selected", "");
-      if (faviconTab) {
-        tabs[0].linkedBrowser = { currentURI: {
+      faviconTabs.forEach((faviconTab, index) => {
+        const tab = tabs[index];
+        tab.linkedBrowser = { currentURI: {
           host: faviconTab.host,
           spec: `https://${faviconTab.host}${faviconTab.path ?? "/"}`,
           pathQueryRef: faviconTab.path ?? "/",
         } };
         if (faviconTab.icon) {
-          tabs[0].setAttribute("image", faviconTab.icon);
+          tab.setAttribute("image", faviconTab.icon);
         }
         if (faviconTab.pending) {
-          pendingURL.set(tabs[0].linkedBrowser, faviconTab.pending);
+          pendingURL.set(tab.linkedBrowser, faviconTab.pending);
         }
-      }
+      });
       updateHeader(header, { ...section, sites }, tabs, { collapsed: new Set(folded ? ["Social"] : []) }, {});
     },
   };
@@ -244,4 +245,46 @@ test("an old lookup cannot replace a newer favicon after leaving and returning t
   requests[0]({ dataURI: { spec: "data:image/png;base64,old" } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(icon.getAttribute("src"), "data:image/png;base64,new");
+});
+
+test("a root fallback stays visible while retrying the page's favicon", async () => {
+  let now = 0;
+  const rootIcon = "data:image/png;base64,root";
+  const pageIcon = "data:image/png;base64,page";
+  const saved = new Map([["https://youtube.com/", rootIcon]]);
+  const { header, update } = setup(async uri => {
+    const icon = saved.get(uri.spec);
+    return icon ? { dataURI: { spec: icon } } : null;
+  }, () => now);
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  const tab = { host: "www.youtube.com", path: "/watch" };
+  update(1, false, ["youtube.com"], tab);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), rootIcon);
+  icon.naturalWidth = 16;
+  icon.load();
+
+  now = 1001;
+  saved.set("https://www.youtube.com/watch", pageIcon);
+  update(1, false, ["youtube.com"], tab);
+  assert.equal(icon.getAttribute("src"), rootIcon);
+  assert.equal(icon.hidden, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), pageIcon);
+});
+
+test("a cached second tab can supply the favicon when the first tab has none", async () => {
+  const saved = "data:image/png;base64,second";
+  const queries = [];
+  const { header, update } = setup(async uri => {
+    queries.push(uri.spec);
+    return uri.spec === "https://www.youtube.com/second" ? { dataURI: { spec: saved } } : null;
+  });
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  const first = { host: "www.youtube.com", path: "/first" };
+  const second = { host: "www.youtube.com", path: "/second" };
+  update(3, false, ["youtube.com"], first, first, second);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+  assert.deepEqual(queries, ["https://www.youtube.com/first", "https://www.youtube.com/second"]);
 });
