@@ -607,55 +607,77 @@
     });
   }
 
-  // Match exactly so a YouTube Music tab can't lend its icon to YouTube.
-  function tabFavicon(site, tabs) {
-    for (const tab of tabs) {
-      const image = tab.getAttribute("image");
-      if (image) {
-        const host = tabHost(tab);
-        if (host === site || host === "www." + site) {
-          return image;
-        }
-      }
-    }
-    return "";
-  }
-
   function iconCandidates(site) {
-    return [
-      tabFavicon(site, gBrowser.tabs),
-      `page-icon:https://www.${site}/`,
-      `page-icon:https://${site}/`,
-      `https://${site}/favicon.ico`,
-    ].filter(Boolean);
+    const list = [];
+    // An open tab on exactly this site (not a sub-site: a YouTube Music tab
+    // must not lend its icon to YouTube).
+    for (const tab of gBrowser.tabs) {
+      const host = tabHost(tab);
+      const image = tab.getAttribute("image");
+      if (image && (host === site || host === "www." + site)) {
+        list.push(image);
+        break;
+      }
+    }
+    list.push(`page-icon:https://www.${site}/`, `page-icon:https://${site}/`, `https://${site}/favicon.ico`);
+    return list;
   }
 
-  async function savedSiteFavicon(site) {
-    const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
-    for (const protocol of ["https", "http"]) {
-      for (const host of [site, `www.${site}`]) {
-        const favicon = await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(`${protocol}://${host}/`));
-        if (favicon?.dataURI) {
-          return favicon.dataURI.spec;
+  function committedSitePage(site, tabs) {
+    for (const tab of tabs) {
+      const spec = tab.linkedBrowser?.currentURI?.spec;
+      if (spec && /^https?:\/\//i.test(spec)) {
+        const host = new URL(spec).hostname;
+        if (host === site || host === `www.${site}`) {
+          return spec;
         }
       }
     }
     return "";
   }
+
+  async function savedSiteFavicon(site, page) {
+    const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+    const pages = new Set([page, `https://${site}/`, `https://www.${site}/`, `http://${site}/`, `http://www.${site}/`]);
+    pages.delete("");
+    for (const spec of pages) {
+      const favicon = await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(spec));
+      const image = favicon?.dataURI?.spec;
+      if (!image) {
+        continue;
+      }
+      if (/^data:image\/svg\+xml[;,]/i.test(image)) {
+        const { getMozRemoteImageURL } = ChromeUtils.importESModule("moz-src:///toolkit/modules/FaviconUtils.sys.mjs");
+        return getMozRemoteImageURL(image, { size: Math.floor(16 * window.devicePixelRatio), stretch: false });
+      }
+      return image;
+    }
+    return "";
+  }
+
+  const compactIconRequests = new WeakMap();
+  const ICON_RETRY_MS = 1000;
 
   async function updateCompactIcon(icon, site, tabs) {
-    const tabIcon = site ? tabFavicon(site, tabs) : "";
-    const source = tabIcon || site;
-    if (icon.dataset.source === source) {
+    // The raw tab image can belong to the previous page during navigation.
+    const page = site ? committedSitePage(site, tabs) : "";
+    const previous = compactIconRequests.get(icon);
+    if (previous?.site === site && previous.page === page && Date.now() < previous.retryAfter) {
       return;
     }
-    icon.dataset.source = source;
+    const request = { site, page, retryAfter: Infinity };
+    compactIconRequests.set(icon, request);
     icon.hidden = true;
     icon.removeAttribute("src");
     if (site) {
-      const favicon = tabIcon || await savedSiteFavicon(site).catch(() => "");
-      if (favicon && icon.dataset.source === source) {
+      const favicon = await savedSiteFavicon(site, page).catch(() => "");
+      if (compactIconRequests.get(icon) !== request) {
+        return;
+      }
+      if (favicon) {
         icon.setAttribute("src", favicon);
+      } else {
+        request.retryAfter = Date.now() + ICON_RETRY_MS;
       }
     }
   }
@@ -989,8 +1011,9 @@
     header.toggleAttribute("zsg-empty", !count);
     const compact = header.querySelector(".zsg-compact");
     compact.setAttribute("data-initial", Array.from(label)[0]?.toUpperCase() ?? "?");
-    const site = section.sites.length === 1 ? siteHost(section.sites[0]) : "";
-    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), site, tabs);
+    const site = siteHost(section.sites[0]);
+    const oneDomain = site && section.sites.every(entry => siteHost(entry) === site);
+    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), oneDomain ? site : "", tabs);
     const title = `${label} · ${count} ${count === 1 ? "tab" : "tabs"}`;
     compact.setAttribute("title", title);
     if (compactTooltip?.anchorNode === compact) {
@@ -2178,15 +2201,16 @@
       }
     });
     tabContainer.addEventListener("TabSelect", e => unmarkNew(e.target));
+    let iconRefresh;
     tabContainer.addEventListener("TabAttrModified", e => {
       if (!e.detail?.changed?.includes("image")) {
         return;
       }
       if (unsureSites.size) {
         retryUnsureColors();
-      } else if (e.target.hasAttribute("zsg-group")) {
-        schedule();
       }
+      clearTimeout(iconRefresh);
+      iconRefresh = setTimeout(schedule, ICON_RETRY_MS * 2);
     });
 
     const { STATE_START, STATE_STOP, STATE_IS_DOCUMENT } = Ci.nsIWebProgressListener;
