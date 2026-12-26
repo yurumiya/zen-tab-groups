@@ -1,0 +1,121 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const test = require("node:test");
+const { runInNewContext } = require("node:vm");
+
+const script = readFileSync(resolve(__dirname, "../tab-groups.uc.js"), "utf8");
+
+function element(localName) {
+  const attributes = new Map();
+  const children = [];
+  const node = {
+    localName,
+    classList: { contains: name => node.className === name },
+    style: { removeProperty() {}, setProperty() {} },
+    addEventListener(type, listener, { mozSystemGroup } = {}) {
+      this[mozSystemGroup ? `system:${type}` : type] = listener;
+    },
+    append(...items) { children.push(...items); },
+    get children() { return children; },
+    insertBefore(child, sibling) { children.splice(children.indexOf(sibling), 0, child); },
+    closest() { return null; },
+    querySelector(selector) { return children.find(child => "." + child.className === selector); },
+    querySelectorAll(selector) { return children.filter(child => child.localName === selector); },
+    setAttribute(name, value) { attributes.set(name, String(value)); },
+    getAttribute(name) { return attributes.get(name) ?? null; },
+    hasAttribute(name) { return attributes.has(name); },
+    removeAttribute(name) { attributes.delete(name); },
+    toggleAttribute(name, enabled) { enabled ? attributes.set(name, "") : attributes.delete(name); },
+  };
+  return node;
+}
+
+function setup() {
+  const prefs = new Map();
+  const context = {
+    Components: { stack: { filename: "file:///tab-groups.uc.js" } },
+    URL,
+    document: { createElement: element, createXULElement: element },
+    getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
+    Services: { prefs: {
+      getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
+      setStringPref: (name, value) => prefs.set(name, value),
+    } },
+  };
+  const { makeHeader, updateHeader, layoutSection, getCollapsed } = runInNewContext(script.replace(
+    "whenReady(init);",
+    "animated = (_container, change) => change(); return { makeHeader, updateHeader, layoutSection, getCollapsed };",
+  ), context);
+  const header = makeHeader("Social");
+  const section = { kind: "collection", name: "Social", sites: ["reddit.com", "facebook.com"] };
+  return {
+    header,
+    getCollapsed,
+    layout(container) {
+      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
+    },
+    update(count, folded) {
+      const tabs = Array.from({ length: count }, () => element("tab"));
+      tabs[0]?.setAttribute("selected", "");
+      updateHeader(header, section, tabs, { collapsed: new Set(folded ? ["Social"] : []) }, {});
+    },
+  };
+}
+
+test("the compact header identifies the section and updates the full count as tabs change", () => {
+  const { header, update } = setup();
+  const button = header.querySelector(".zsg-compact");
+  assert.ok(button, "missing compact section button");
+  update(3, false);
+  assert.equal(button.getAttribute("aria-label"), "Social · 3 tabs");
+  assert.equal(button.getAttribute("aria-expanded"), "true");
+  assert.equal(button.getAttribute("data-count"), "3");
+  update(12, true);
+  assert.equal(button.getAttribute("data-count"), "12");
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+  update(0, true);
+  assert.equal(button.getAttribute("aria-disabled"), "true");
+  assert.equal(button.getAttribute("data-count"), null);
+});
+
+test("activating the compact button uses the existing section fold state", () => {
+  const { header, getCollapsed, update } = setup();
+  const button = header.querySelector(".zsg-compact");
+  assert.ok(button, "missing compact section button");
+  update(2, false);
+  header.click({ button: 0, target: button, stopPropagation() {} });
+  assert.equal(getCollapsed().has("Social"), true);
+});
+
+test("Enter and Space bypass Zen's system key handler without canceling native button activation", () => {
+  const { header } = setup();
+  const button = header.querySelector(".zsg-compact");
+  for (const key of ["Enter", " ", "Tab"]) {
+    let stopped = false;
+    button["system:keydown"]({
+      key,
+      stopPropagation() { stopped = true; },
+      preventDefault() { assert.fail("native button activation was canceled"); },
+    });
+    assert.equal(stopped, key !== "Tab");
+  }
+});
+
+test("a folded group counts all live split-view tabs, even the selected or non-matching member", () => {
+  const { layout } = setup();
+  const container = element("vbox");
+  const split = element("tab-split-view-wrapper");
+  const selected = element("tab");
+  selected.setAttribute("selected", "");
+  selected.linkedBrowser = { currentURI: { host: "reddit.com", pathQueryRef: "/" } };
+  const otherSite = element("tab");
+  otherSite.linkedBrowser = { currentURI: { host: "example.org", pathQueryRef: "/" } };
+  const closing = element("tab");
+  closing.closing = true;
+  split.append(selected, otherSite, closing);
+  container.append(split);
+  layout(container);
+  const header = container.querySelector(".zsg-header");
+  assert.equal(header.querySelector(".zsg-compact").getAttribute("data-count"), "2");
+});

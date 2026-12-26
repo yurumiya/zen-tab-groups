@@ -96,6 +96,7 @@
       cursor: default;
     }
     .zsg-header:hover { background: var(--tab-hover-background-color, rgba(128, 128, 128, 0.12)); }
+    .zsg-compact { display: none; }
     /* Drawn as a mask in the text's color (as an image it came out black). */
     .zsg-chevron {
       display: none;
@@ -220,8 +221,47 @@
     :root { --zsg-neutral: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.25)); }
 
     :root:not([zen-sidebar-expanded="true"]) {
-      .zsg-chevron, .zsg-label, .zsg-count, .zsg-clear, .zsg-rest-clear { display: none !important; }
-      .zsg-header { min-height: 12px; }
+      .zsg-header > :not(.zsg-compact), .zsg-rest-clear { display: none !important; }
+      .zsg-header {
+        width: var(--tab-min-width, 48px);
+        margin-inline: 0;
+        padding-inline: 0;
+      }
+      .zsg-compact {
+        appearance: none;
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 0;
+        min-height: var(--tab-min-height, 36px);
+        padding: 0 3px;
+        border: 0;
+        border-radius: inherit;
+        background: color-mix(in srgb, var(--zsg-bg) 16%, transparent);
+        color: var(--zsg-label, var(--zsg-color, currentColor));
+        font: inherit;
+        cursor: pointer;
+      }
+      .zsg-compact:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+      .zsg-compact[aria-disabled="true"] { cursor: default; }
+      .zsg-header:not([zsg-closed], [zsg-empty], [zsg-chevron-hidden]) .zsg-compact::after {
+        content: "⌄";
+      }
+    }
+    :root:not([zen-sidebar-expanded="true"], [zsg-tab-count="never"]) {
+      .zsg-header[zsg-closed] .zsg-compact[data-count]::after {
+        content: attr(data-count);
+        min-width: 14px;
+        padding: 0 3px;
+        border-radius: 8px;
+        background: light-dark(#ebe7ee, #26222d);
+        color: light-dark(#2b2330, #fff);
+        font-size: 10px;
+        line-height: 14px;
+        text-align: center;
+      }
     }
 
     /* Dragging a section: it rides above the others, which slide aside. */
@@ -768,6 +808,24 @@
     return n;
   }
 
+  let compactTooltip;
+
+  function showCompactTooltip(button) {
+    if (!button.matches(":focus-visible")) {
+      return;
+    }
+    if (!compactTooltip) {
+      compactTooltip = document.createXULElement("tooltip");
+      const description = document.createXULElement("description");
+      description.className = "tooltip-label";
+      compactTooltip.append(description);
+      document.getElementById("mainPopupSet").append(compactTooltip);
+    }
+    compactTooltip.firstElementChild.textContent = button.title;
+    const onRight = document.documentElement.getAttribute("zen-right-side") === "true";
+    compactTooltip.openPopup(button, onRight ? "start_before" : "end_before");
+  }
+
   function makeHeader(label) {
     const header = document.createXULElement("hbox");
     header.className = "zsg-header";
@@ -784,7 +842,22 @@
     // "Clear" or "Unload", whichever the options pick (updateHeader).
     const clear = document.createXULElement("label");
     clear.className = "zsg-clear";
-    header.append(chevron, text, count, line, clear);
+    const compact = document.createElement("button");
+    compact.className = "zsg-compact";
+    compact.type = "button";
+    // Zen handles these keys in the system group using its last focused tab or folder.
+    compact.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.stopPropagation();
+      }
+    }, { mozSystemGroup: true });
+    compact.addEventListener("focus", () => showCompactTooltip(compact));
+    compact.addEventListener("blur", () => {
+      if (compactTooltip?.anchorNode === compact) {
+        compactTooltip.hidePopup();
+      }
+    });
+    header.append(chevron, text, count, line, clear, compact);
 
     // Keep clicks away from the tab strip (double-click there opens a new tab).
     for (const type of ["mousedown", "dblclick", "auxclick"]) {
@@ -858,10 +931,27 @@
 
   function updateHeader(header, section, tabs, opts, look) {
     const label = displayName(section);
+    const count = tabs.length;
+    const folded = count > 0 && opts.collapsed.has(label);
     header.querySelector(".zsg-label").setAttribute("value", label);
-    header.querySelector(".zsg-count").setAttribute("value", String(tabs.length));
-    header.toggleAttribute("zsg-closed", tabs.length > 0 && opts.collapsed.has(label));
-    header.toggleAttribute("zsg-empty", !tabs.length);
+    header.querySelector(".zsg-count").setAttribute("value", String(count));
+    header.toggleAttribute("zsg-closed", folded);
+    header.toggleAttribute("zsg-empty", !count);
+    const compact = header.querySelector(".zsg-compact");
+    compact.textContent = Array.from(label)[0]?.toUpperCase() ?? "?";
+    const title = `${label} · ${count} ${count === 1 ? "tab" : "tabs"}`;
+    compact.setAttribute("title", title);
+    if (compactTooltip?.anchorNode === compact) {
+      compactTooltip.firstElementChild.textContent = title;
+    }
+    compact.setAttribute("aria-label", title);
+    compact.setAttribute("aria-expanded", String(!folded && count > 0));
+    compact.setAttribute("aria-disabled", String(!count));
+    if (count) {
+      compact.setAttribute("data-count", String(count));
+    } else {
+      compact.removeAttribute("data-count");
+    }
     header.toggleAttribute("zsg-chevron-right", opts.chevron === "right");
     header.toggleAttribute("zsg-chevron-hidden", opts.chevron === "hidden");
     header.setAttribute("zsg-button", opts.button);
