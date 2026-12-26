@@ -677,7 +677,10 @@
       if (compactIconRequests.get(icon) !== request) {
         return;
       }
-      if (favicon && favicon.image !== icon.getAttribute("src")) {
+      if (!favicon) {
+        icon.hidden = true;
+        icon.removeAttribute("src");
+      } else if (favicon.image !== icon.getAttribute("src")) {
         icon.hidden = true;
         icon.setAttribute("src", favicon.image);
       }

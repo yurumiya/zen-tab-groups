@@ -288,3 +288,24 @@ test("a cached second tab can supply the favicon when the first tab has none", a
   assert.equal(icon.getAttribute("src"), saved);
   assert.deepEqual(queries, ["https://www.youtube.com/first", "https://www.youtube.com/second"]);
 });
+
+test("a finished cache miss restores the initial after same-site navigation", async () => {
+  const saved = "data:image/png;base64,original";
+  const { header, update } = setup(async uri =>
+    uri.spec === "https://www.youtube.com/first" ? { dataURI: { spec: saved } } : null,
+  );
+  const button = header.querySelector(".zsg-compact");
+  const icon = button.querySelector(".zsg-compact-icon");
+  update(1, false, ["youtube.com"], { host: "www.youtube.com", path: "/first" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+  icon.naturalWidth = 16;
+  icon.load();
+
+  update(1, false, ["youtube.com"], { host: "www.youtube.com", path: "/second" });
+  assert.equal(icon.hidden, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), null);
+  assert.equal(icon.hidden, true);
+  assert.equal(button.getAttribute("data-initial"), "S");
+});
