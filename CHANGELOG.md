@@ -6,6 +6,15 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-26
+
+### Added
+
+- Sections in Zen's icon-only sidebar have clickable, keyboard-accessible
+  headers with a tab count when folded.
+- Single-domain sections use the site's saved favicon when available.
+  Other sections display their initial.
+
 ## [1.6.0] - 2026-11-26
 
 ### Added
