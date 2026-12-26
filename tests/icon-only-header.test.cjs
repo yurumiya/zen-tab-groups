@@ -6,15 +6,22 @@ const { runInNewContext } = require("node:vm");
 
 const script = readFileSync(resolve(__dirname, "../tab-groups.uc.js"), "utf8");
 
-function element() {
+function element(localName) {
   const attributes = new Map();
   const children = [];
   const node = {
+    localName,
     classList: { contains: name => node.className === name },
     style: { removeProperty() {}, setProperty() {} },
-    addEventListener(type, listener) { this[type] = listener; },
+    addEventListener(type, listener, { mozSystemGroup } = {}) {
+      this[mozSystemGroup ? `system:${type}` : type] = listener;
+    },
     append(...items) { children.push(...items); },
+    get children() { return children; },
+    insertBefore(child, sibling) { children.splice(children.indexOf(sibling), 0, child); },
+    closest() { return null; },
     querySelector(selector) { return children.find(child => "." + child.className === selector); },
+    querySelectorAll(selector) { return children.filter(child => child.localName === selector); },
     setAttribute(name, value) { attributes.set(name, String(value)); },
     getAttribute(name) { return attributes.get(name) ?? null; },
     hasAttribute(name) { return attributes.has(name); },
@@ -30,22 +37,26 @@ function setup() {
     Components: { stack: { filename: "file:///tab-groups.uc.js" } },
     URL,
     document: { createElement: element, createXULElement: element },
+    getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
     Services: { prefs: {
       getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
       setStringPref: (name, value) => prefs.set(name, value),
     } },
   };
-  const { makeHeader, updateHeader, getCollapsed } = runInNewContext(script.replace(
+  const { makeHeader, updateHeader, layoutSection, getCollapsed } = runInNewContext(script.replace(
     "whenReady(init);",
-    "animated = (_container, change) => change(); return { makeHeader, updateHeader, getCollapsed };",
+    "animated = (_container, change) => change(); return { makeHeader, updateHeader, layoutSection, getCollapsed };",
   ), context);
   const header = makeHeader("Social");
+  const section = { kind: "collection", name: "Social", sites: ["reddit.com", "facebook.com"] };
   return {
     header,
     getCollapsed,
+    layout(container) {
+      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
+    },
     update(count, folded) {
-      const section = { kind: "collection", name: "Social", sites: ["reddit.com", "facebook.com"] };
-      const tabs = Array.from({ length: count }, element);
+      const tabs = Array.from({ length: count }, () => element("tab"));
       tabs[0]?.setAttribute("selected", "");
       updateHeader(header, section, tabs, { collapsed: new Set(folded ? ["Social"] : []) }, {});
     },
@@ -75,4 +86,36 @@ test("activating the compact button uses the existing section fold state", () =>
   update(2, false);
   header.click({ button: 0, target: button, stopPropagation() {} });
   assert.equal(getCollapsed().has("Social"), true);
+});
+
+test("Enter and Space bypass Zen's system key handler without canceling native button activation", () => {
+  const { header } = setup();
+  const button = header.querySelector(".zsg-compact");
+  for (const key of ["Enter", " ", "Tab"]) {
+    let stopped = false;
+    button["system:keydown"]({
+      key,
+      stopPropagation() { stopped = true; },
+      preventDefault() { assert.fail("native button activation was canceled"); },
+    });
+    assert.equal(stopped, key !== "Tab");
+  }
+});
+
+test("a folded group counts all live split-view tabs, even the selected or non-matching member", () => {
+  const { layout } = setup();
+  const container = element("vbox");
+  const split = element("tab-split-view-wrapper");
+  const selected = element("tab");
+  selected.setAttribute("selected", "");
+  selected.linkedBrowser = { currentURI: { host: "reddit.com", pathQueryRef: "/" } };
+  const otherSite = element("tab");
+  otherSite.linkedBrowser = { currentURI: { host: "example.org", pathQueryRef: "/" } };
+  const closing = element("tab");
+  closing.closing = true;
+  split.append(selected, otherSite, closing);
+  container.append(split);
+  layout(container);
+  const header = container.querySelector(".zsg-header");
+  assert.equal(header.querySelector(".zsg-compact").getAttribute("data-count"), "2");
 });

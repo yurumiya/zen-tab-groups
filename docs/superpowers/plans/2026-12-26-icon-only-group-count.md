@@ -30,8 +30,8 @@
 
 **Interfaces:** `makeHeader(label)` still returns the header, now with a `.zsg-compact` button. `updateHeader(header, section, tabs, opts, look)` updates that button’s name, expanded state, and count from the existing section inputs.
 
-- [ ] Add a Node VM test that exercises the real header functions with stub DOM elements. Assert that an open three-tab group reports `aria-expanded="true"` and count `3`, then a reused folded header with twelve members reports `aria-expanded="false"` and count `12`. Assert that an empty header has no badge, that the button’s click bubbles into the existing fold action, and that stylesheet gates cover the sidebar mode, folded state, and **Never** preference.
-- [ ] Run `node --test tests/icon-only-header.test.cjs`. Expect the tests to fail on the missing compact control and styles.
-- [ ] Add the button in `makeHeader()`, populate it in `updateHeader()`, and style it inside the existing icon-only CSS branch. Keep the expanded header and layout logic intact.
-- [ ] Run `node --test`, `node --check tab-groups.uc.js`, and `git diff --check`. Expect all to pass. If the mod can be loaded in an isolated Zen 1.28 profile, also verify folding, counts, and sidebar switching there.
-- [ ] Request the independent review and address confirmed blocking findings. Keep the changes on the feature branch for the user.
+- [x] Add a Node VM test that exercises the real header functions with stub DOM elements. Cover open, folded, and empty header states, count updates, and the existing fold action.
+- [x] Run `node --test tests/icon-only-header.test.cjs`. The original header failed on the missing compact control.
+- [x] Add the button in `makeHeader()`, populate it in `updateHeader()`, and style it inside the existing icon-only CSS branch. Keep the expanded header and layout logic intact.
+- [x] Run `node --test`, `node --check tab-groups.uc.js`, and `git diff --check`. Verify computed badge visibility for expanded, icon-only, folded, empty, and **Never** states in an isolated Zen 1.28 profile.
+- [x] Request the independent review and address confirmed issues. Cover selected, non-matching, and closing split members through `layoutSection()` in the Node suite. In Zen, verify the focus tooltip and Enter/Space after focusing a native tab group. The original button incorrectly activated that native group; the fixed button activates only its own section.

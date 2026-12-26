@@ -808,6 +808,24 @@
     return n;
   }
 
+  let compactTooltip;
+
+  function showCompactTooltip(button) {
+    if (!button.matches(":focus-visible")) {
+      return;
+    }
+    if (!compactTooltip) {
+      compactTooltip = document.createXULElement("tooltip");
+      const description = document.createXULElement("description");
+      description.className = "tooltip-label";
+      compactTooltip.append(description);
+      document.getElementById("mainPopupSet").append(compactTooltip);
+    }
+    compactTooltip.firstElementChild.textContent = button.title;
+    const onRight = document.documentElement.getAttribute("zen-right-side") === "true";
+    compactTooltip.openPopup(button, onRight ? "start_before" : "end_before");
+  }
+
   function makeHeader(label) {
     const header = document.createXULElement("hbox");
     header.className = "zsg-header";
@@ -827,6 +845,18 @@
     const compact = document.createElement("button");
     compact.className = "zsg-compact";
     compact.type = "button";
+    // Zen handles these keys in the system group using its last focused tab or folder.
+    compact.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.stopPropagation();
+      }
+    }, { mozSystemGroup: true });
+    compact.addEventListener("focus", () => showCompactTooltip(compact));
+    compact.addEventListener("blur", () => {
+      if (compactTooltip?.anchorNode === compact) {
+        compactTooltip.hidePopup();
+      }
+    });
     header.append(chevron, text, count, line, clear, compact);
 
     // Keep clicks away from the tab strip (double-click there opens a new tab).
@@ -911,6 +941,9 @@
     compact.textContent = Array.from(label)[0]?.toUpperCase() ?? "?";
     const title = `${label} · ${count} ${count === 1 ? "tab" : "tabs"}`;
     compact.setAttribute("title", title);
+    if (compactTooltip?.anchorNode === compact) {
+      compactTooltip.firstElementChild.textContent = title;
+    }
     compact.setAttribute("aria-label", title);
     compact.setAttribute("aria-expanded", String(!folded && count > 0));
     compact.setAttribute("aria-disabled", String(!count));
