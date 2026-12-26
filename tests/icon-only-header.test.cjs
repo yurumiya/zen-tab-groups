@@ -11,6 +11,7 @@ function element(localName) {
   const children = [];
   const node = {
     localName,
+    dataset: {},
     classList: { contains: name => node.className === name },
     style: { removeProperty() {}, setProperty() {} },
     addEventListener(type, listener, { mozSystemGroup } = {}) {
@@ -31,17 +32,21 @@ function element(localName) {
   return node;
 }
 
-function setup() {
+function setup(getFaviconForPage = async () => null) {
   const prefs = new Map();
   const context = {
     Components: { stack: { filename: "file:///tab-groups.uc.js" } },
+    ChromeUtils: { importESModule: () => ({ PlacesUtils: { favicons: { getFaviconForPage } } }) },
     URL,
     document: { createElement: element, createXULElement: element },
     getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
-    Services: { prefs: {
-      getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
-      setStringPref: (name, value) => prefs.set(name, value),
-    } },
+    Services: {
+      io: { newURI: spec => ({ spec }) },
+      prefs: {
+        getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
+        setStringPref: (name, value) => prefs.set(name, value),
+      },
+    },
   };
   const { makeHeader, updateHeader, layoutSection, getCollapsed } = runInNewContext(script.replace(
     "whenReady(init);",
@@ -55,10 +60,14 @@ function setup() {
     layout(container) {
       layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
     },
-    update(count, folded) {
+    update(count, folded, sites = section.sites, faviconTab) {
       const tabs = Array.from({ length: count }, () => element("tab"));
       tabs[0]?.setAttribute("selected", "");
-      updateHeader(header, section, tabs, { collapsed: new Set(folded ? ["Social"] : []) }, {});
+      if (faviconTab) {
+        tabs[0].linkedBrowser = { currentURI: { host: faviconTab.host, pathQueryRef: "/" } };
+        tabs[0].setAttribute("image", faviconTab.icon);
+      }
+      updateHeader(header, { ...section, sites }, tabs, { collapsed: new Set(folded ? ["Social"] : []) }, {});
     },
   };
 }
@@ -118,4 +127,52 @@ test("a folded group counts all live split-view tabs, even the selected or non-m
   layout(container);
   const header = container.querySelector(".zsg-header");
   assert.equal(header.querySelector(".zsg-compact").getAttribute("data-count"), "2");
+});
+
+test("a single-domain group uses its tab favicon, while a multi-domain group keeps its initial", () => {
+  const { header, update } = setup();
+  const button = header.querySelector(".zsg-compact");
+  const icon = button.querySelector(".zsg-compact-icon");
+  assert.ok(icon, "missing compact favicon");
+  const tab = { host: "www.youtube.com", icon: "data:image/png;base64,tab" };
+  update(1, true, ["youtube.com"], tab);
+  assert.equal(icon.getAttribute("src"), tab.icon);
+  assert.equal(icon.hidden, true);
+  icon.naturalWidth = 16;
+  icon.load();
+  assert.equal(icon.hidden, false);
+
+  update(1, true, ["youtube.com", "example.org"], tab);
+  assert.equal(icon.getAttribute("src"), null);
+  assert.equal(icon.hidden, true);
+  assert.equal(button.getAttribute("data-initial"), "S");
+});
+
+test("an empty group uses a saved favicon without borrowing an icon from a different host", async () => {
+  const saved = "data:image/png;base64,saved";
+  const { header, update } = setup(async uri =>
+    uri.spec === "https://www.youtube.com/" ? { dataURI: { spec: saved } } : null,
+  );
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  assert.ok(icon, "missing compact favicon");
+  update(0, false, ["youtube.com"]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), saved);
+
+  update(1, false, ["example.org"], { host: "work.example.org", icon: "data:image/png;base64,subdomain" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), null);
+  assert.equal(icon.hidden, true);
+});
+
+test("a saved favicon lookup cannot overwrite a tab favicon that arrived later", async () => {
+  let finishLookup;
+  const { header, update } = setup(() => new Promise(resolve => { finishLookup = resolve; }));
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  update(1, false, ["youtube.com"]);
+  const tab = { host: "youtube.com", icon: "data:image/png;base64,live" };
+  update(1, false, ["youtube.com"], tab);
+  finishLookup({ dataURI: { spec: "data:image/png;base64,old" } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), tab.icon);
 });

@@ -246,6 +246,13 @@
       }
       .zsg-compact:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
       .zsg-compact[aria-disabled="true"] { cursor: default; }
+      .zsg-compact:has(.zsg-compact-icon[hidden])::before { content: attr(data-initial); }
+      .zsg-compact-icon {
+        width: 16px;
+        height: 16px;
+        object-fit: contain;
+        pointer-events: none;
+      }
       .zsg-header:not([zsg-closed], [zsg-empty], [zsg-chevron-hidden]) .zsg-compact::after {
         content: "⌄";
       }
@@ -600,20 +607,57 @@
     });
   }
 
-  function iconCandidates(site) {
-    const list = [];
-    // An open tab on exactly this site (not a sub-site: a YouTube Music tab
-    // must not lend its icon to YouTube).
-    for (const tab of gBrowser.tabs) {
-      const host = tabHost(tab);
+  // Match exactly so a YouTube Music tab can't lend its icon to YouTube.
+  function tabFavicon(site, tabs) {
+    for (const tab of tabs) {
       const image = tab.getAttribute("image");
-      if (image && (host === site || host === "www." + site)) {
-        list.push(image);
-        break;
+      if (image) {
+        const host = tabHost(tab);
+        if (host === site || host === "www." + site) {
+          return image;
+        }
       }
     }
-    list.push(`page-icon:https://www.${site}/`, `page-icon:https://${site}/`, `https://${site}/favicon.ico`);
-    return list;
+    return "";
+  }
+
+  function iconCandidates(site) {
+    return [
+      tabFavicon(site, gBrowser.tabs),
+      `page-icon:https://www.${site}/`,
+      `page-icon:https://${site}/`,
+      `https://${site}/favicon.ico`,
+    ].filter(Boolean);
+  }
+
+  async function savedSiteFavicon(site) {
+    const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+    for (const protocol of ["https", "http"]) {
+      for (const host of [site, `www.${site}`]) {
+        const favicon = await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(`${protocol}://${host}/`));
+        if (favicon?.dataURI) {
+          return favicon.dataURI.spec;
+        }
+      }
+    }
+    return "";
+  }
+
+  async function updateCompactIcon(icon, site, tabs) {
+    const tabIcon = site ? tabFavicon(site, tabs) : "";
+    const source = tabIcon || site;
+    if (icon.dataset.source === source) {
+      return;
+    }
+    icon.dataset.source = source;
+    icon.hidden = true;
+    icon.removeAttribute("src");
+    if (site) {
+      const favicon = tabIcon || await savedSiteFavicon(site).catch(() => "");
+      if (favicon && icon.dataset.source === source) {
+        icon.setAttribute("src", favicon);
+      }
+    }
   }
 
   // Cached color for a website: "#rrggbb", "" (icon has no clear color),
@@ -845,6 +889,12 @@
     const compact = document.createElement("button");
     compact.className = "zsg-compact";
     compact.type = "button";
+    const icon = document.createElement("img");
+    icon.className = "zsg-compact-icon";
+    icon.alt = "";
+    icon.hidden = true;
+    icon.addEventListener("load", () => { icon.hidden = !icon.naturalWidth; });
+    compact.append(icon);
     // Zen handles these keys in the system group using its last focused tab or folder.
     compact.addEventListener("keydown", e => {
       if (e.key === "Enter" || e.key === " ") {
@@ -938,7 +988,9 @@
     header.toggleAttribute("zsg-closed", folded);
     header.toggleAttribute("zsg-empty", !count);
     const compact = header.querySelector(".zsg-compact");
-    compact.textContent = Array.from(label)[0]?.toUpperCase() ?? "?";
+    compact.setAttribute("data-initial", Array.from(label)[0]?.toUpperCase() ?? "?");
+    const site = section.sites.length === 1 ? siteHost(section.sites[0]) : "";
+    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), site, tabs);
     const title = `${label} · ${count} ${count === 1 ? "tab" : "tabs"}`;
     compact.setAttribute("title", title);
     if (compactTooltip?.anchorNode === compact) {
@@ -2127,8 +2179,13 @@
     });
     tabContainer.addEventListener("TabSelect", e => unmarkNew(e.target));
     tabContainer.addEventListener("TabAttrModified", e => {
-      if (unsureSites.size && e.detail?.changed?.includes("image")) {
+      if (!e.detail?.changed?.includes("image")) {
+        return;
+      }
+      if (unsureSites.size) {
         retryUnsureColors();
+      } else if (e.target.hasAttribute("zsg-group")) {
+        schedule();
       }
     });
 
