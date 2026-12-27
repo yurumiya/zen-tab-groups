@@ -33,7 +33,7 @@ function element(localName) {
   return node;
 }
 
-function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = new Map(), fetch } = {}) {
+function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = new Map(), fetch, otherTabs = [] } = {}) {
   class TestImage {
     set src(_value) {
       this.naturalWidth = this.naturalHeight = 16;
@@ -50,10 +50,18 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
     ChromeUtils: {
       importESModule: url => url.includes("FaviconUtils")
         ? { getMozRemoteImageURL: raw => "moz-remote-image://?" + new URLSearchParams({ url: raw }) }
+        : url.includes("PrivateBrowsingUtils") ? { PrivateBrowsingUtils: { isWindowPrivate: () => false } }
         : { PlacesUtils: { favicons: { getFaviconForPage } } },
     },
     URL,
-    window: { devicePixelRatio: 1, atob, Image: TestImage },
+    window: {
+      devicePixelRatio: 1, atob, Image: TestImage, Blob,
+      createImageBitmap: async blob => {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        assert.equal(bytes.toBase64(), customIcon.split(",")[1]);
+        return { close() {} };
+      },
+    },
     document: {
       createElement: tag => tag === "canvas"
         ? { getContext: () => ({ drawImage() {} }), toDataURL: () => customIcon }
@@ -62,6 +70,7 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
     },
     getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
     Services: {
+      wm: { getEnumerator: () => [{ gBrowser: { tabs: otherTabs } }] },
       io: { newURI: spec => ({ spec, host: new URL(spec).hostname, pathQueryRef: new URL(spec).pathname }) },
       prefs: {
         getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
@@ -69,11 +78,13 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
       },
     },
   };
-  const { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL, acquireSavedFavicon, savedFaviconSites } = runInNewContext(script.replace(
+  const {
+    makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL, acquireSavedFavicon,
+    savedFaviconSites, savedFaviconConfigurations, newlyEligibleSites,
+  } = runInNewContext(script.replace(
     "whenReady(init);",
     `animated = (_container, change) => change(); return { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL,
-      acquireSavedFavicon: typeof acquireSavedFavicon === "function" && acquireSavedFavicon,
-      savedFaviconSites: typeof savedFaviconSites === "function" && savedFaviconSites };`,
+      acquireSavedFavicon, savedFaviconSites, savedFaviconConfigurations, newlyEligibleSites };`,
   ), context);
   const header = makeHeader("Social");
   const section = { kind: "collection", name: "Social", sites: ["reddit.com", "facebook.com"] };
@@ -82,6 +93,8 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
     getCollapsed,
     acquireSavedFavicon,
     savedFaviconSites,
+    savedFaviconConfigurations,
+    newlyEligibleSites,
     setCustomIcon(icon) { section.customIcon = icon; },
     layout(container) {
       layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
@@ -120,6 +133,7 @@ test("a custom icon takes precedence even if an automatic lookup finishes later"
   assert.equal(icon.getAttribute("src"), customIcon);
 
   update(1, false, ["youtube.com", "example.org"]);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(icon.getAttribute("src"), customIcon);
   setCustomIcon(null);
   update(1, false, ["youtube.com", "example.org"]);
@@ -362,6 +376,7 @@ test("a Places hit is stored and reused on restart without contacting the site",
   const restarted = setup(async () => { restartLookups++; }, Date.now, { prefs, fetch: noNetwork });
   await restarted.acquireSavedFavicon("example.com", true);
   restarted.update(0, false, ["example.com"]);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(restarted.header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon").getAttribute("src"), customIcon);
   assert.equal(networkRequests, 0);
   assert.equal(restartLookups, 0);
@@ -414,10 +429,10 @@ test("only saved single-domain configurations without overrides are eligible", a
   const { savedFaviconSites, acquireSavedFavicon } = setup(undefined, Date.now, {
     prefs, fetch: () => { requests++; },
   });
-  assert.deepEqual([...savedFaviconSites()], ["example.com"]);
+  assert.deepEqual([...await savedFaviconSites()], ["example.com"]);
   await acquireSavedFavicon("temporary.example.com", true);
   prefs.set("zen.sitegroups.sections", JSON.stringify([{ sites: ["changed.example.com"] }]));
-  assert.deepEqual([...savedFaviconSites()], ["changed.example.com"]);
+  assert.deepEqual([...await savedFaviconSites()], ["changed.example.com"]);
   await acquireSavedFavicon("example.com", true);
   assert.equal(requests, 0);
 });
@@ -432,4 +447,38 @@ test("a direct response over the size limit is discarded even if it starts with 
   });
   await acquireSavedFavicon("example.com", true);
   assert.equal(JSON.parse(prefs.get("zen.sitegroups.auto-favicon.example.com")).icon, null);
+});
+
+test("a second section becoming eligible on an existing host triggers that host again", async () => {
+  const sections = [{ sites: ["example.com/a"] }, { sites: ["example.com/b"], customIcon }];
+  const prefs = faviconPrefs(sections);
+  const { savedFaviconConfigurations, newlyEligibleSites } = setup(undefined, Date.now, { prefs });
+  const before = await savedFaviconConfigurations();
+  delete sections[1].customIcon;
+  prefs.set("zen.sitegroups.sections", JSON.stringify(sections));
+  assert.deepEqual([...newlyEligibleSites(before, await savedFaviconConfigurations())], ["example.com"]);
+});
+
+test("an exact Places hit in another window prevents a direct request", async () => {
+  let network = 0;
+  const prefs = faviconPrefs();
+  const { acquireSavedFavicon } = setup(async uri =>
+    uri.spec === "https://example.com/other" ? { dataURI: { spec: customIcon } } : null, Date.now, {
+    prefs,
+    otherTabs: [{ linkedBrowser: { currentURI: { spec: "https://example.com/other" } } }],
+    fetch: () => { network++; },
+  });
+  await acquireSavedFavicon("example.com", true);
+  assert.equal(network, 0);
+  assert.equal(JSON.parse(prefs.get("zen.sitegroups.auto-favicon.example.com")).icon, customIcon);
+});
+
+test("a PNG with valid-looking framing but no image data cannot block favicon acquisition", async () => {
+  const bytes = Uint8Array.fromBase64(customIcon.split(",")[1]);
+  const corrupt = "data:image/png;base64," + Buffer.concat([bytes.slice(0, 33), bytes.slice(-12)]).toString("base64");
+  const prefs = faviconPrefs([{ sites: ["example.com"], customIcon: corrupt }]);
+  prefs.set("zen.sitegroups.auto-favicon.example.com", JSON.stringify({ icon: corrupt, retryAfter: 0 }));
+  const { acquireSavedFavicon } = setup(async () => ({ dataURI: { spec: customIcon } }), Date.now, { prefs });
+  await acquireSavedFavicon("example.com", false);
+  assert.equal(JSON.parse(prefs.get("zen.sitegroups.auto-favicon.example.com")).icon, customIcon);
 });

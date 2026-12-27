@@ -14,6 +14,11 @@ const chromeWin = (() => {
   }
 })();
 const api = chromeWin?.ZenSiteGroups ?? null;
+const iconAPI = () => chromeWin?.ZenSiteGroups;
+if (chromeWin && !api) {
+  chromeWin.addEventListener("ZenSiteGroupsReady", renderSoon, { once: true });
+  window.addEventListener("unload", () => chromeWin.removeEventListener("ZenSiteGroupsReady", renderSoon));
+}
 
 // Opened outside Zen (e.g. as a plain file), the page runs on sample data so
 // it can still be looked at.
@@ -213,6 +218,7 @@ const displayName = s => s.name.trim() || defaultName(s.sites[0]) || (s.kind ===
 
 // Cleans up a saved list of sections (from the pref or a backup file).
 function parseSections(raw) {
+  const bridge = iconAPI();
   return (Array.isArray(raw) ? raw : [])
     .filter(s => s && typeof s === "object")
     .map(s => ({
@@ -220,7 +226,9 @@ function parseSections(raw) {
       name: String(s.name ?? ""),
       sites: (Array.isArray(s.sites) ? s.sites : []).map(normalizeSite).filter(Boolean),
       color: /^#[0-9a-f]{6}$/i.test(s.color ?? "") ? s.color : null,
-      customIcon: api?.validateGroupIcon?.(s.customIcon) ?? null,
+      customIcon: bridge?.validateGroupIcon
+        ? bridge.validateGroupIcon(s.customIcon)
+        : typeof s.customIcon === "string" ? s.customIcon : null,
       spaces: [...new Set((Array.isArray(s.spaces) ? s.spaces : []).filter(id => SPACE_ID.test(id)))],
       minTabs: Number.isInteger(s.minTabs) && s.minTabs >= 1 && s.minTabs <= MAX_MIN_TABS ? s.minTabs : null,
     }));
@@ -240,9 +248,22 @@ let sections = load();
 let lastSaved = JSON.stringify(sections);
 const ideaNotes = new Map();
 
-function save() {
-  lastSaved = JSON.stringify(sections);
-  prefs.setString(PREF_SECTIONS, lastSaved);
+function save(next = sections) {
+  const previous = lastSaved;
+  lastSaved = JSON.stringify(next);
+  try {
+    prefs.setString(PREF_SECTIONS, lastSaved);
+  } catch {
+    lastSaved = previous;
+    if (next === sections) {
+      sections = parseSections(JSON.parse(previous));
+      renderSoon();
+      noteBackup("Couldn't save the sections. Try removing images or sections.", true);
+    }
+    return false;
+  }
+  sections = next;
+  return true;
 }
 
 const coloredHeaders = () => prefs.getBool("zen.sitegroups.colored-headers", true);
@@ -721,8 +742,15 @@ const expandedSections = new WeakSet();
 const expandedIdeas = new Set();
 const iconSelections = new WeakMap();
 
-function groupIconControls(section) {
+function groupIconControls(section, bridge) {
   const status = h("span", { class: "muted small", role: "status" });
+  const saveIcon = icon => {
+    if (save(sections.map(s => s === section ? { ...s, customIcon: icon } : s))) {
+      render();
+    } else {
+      status.textContent = "Couldn't save the icon. Try removing images or sections.";
+    }
+  };
   const picker = h("input", {
     type: "file",
     accept: "image/png,image/jpeg,image/webp",
@@ -733,15 +761,13 @@ function groupIconControls(section) {
       if (!file) return;
       const request = {};
       iconSelections.set(section, request);
-      const icon = await api.normalizeGroupIcon(file).catch(() => null);
+      const icon = await bridge.normalizeGroupIcon(file).catch(() => null);
       if (!sections.includes(section) || iconSelections.get(section) !== request) return;
       if (!icon) {
         status.textContent = "Choose a valid PNG, JPEG, or WebP image up to 1 MiB.";
         return;
       }
-      section.customIcon = icon;
-      save();
-      render();
+      saveIcon(icon);
     },
   });
   return [
@@ -750,9 +776,7 @@ function groupIconControls(section) {
     section.customIcon && h("button", {
       type: "button", class: "chip", onclick: () => {
         iconSelections.delete(section);
-        section.customIcon = null;
-        save();
-        render();
+        saveIcon(null);
       },
     }, "Remove custom icon"),
     status,
@@ -762,6 +786,8 @@ function groupIconControls(section) {
 function renderSection(section, index) {
   const color = coloredHeaders() ? sectionColor(section) : null;
   const isCollection = section.kind === "collection";
+  const bridge = iconAPI();
+  const customIcon = bridge?.validateGroupIcon?.(section.customIcon);
 
   const nameInput = h("input", {
     class: "name",
@@ -921,8 +947,8 @@ function renderSection(section, index) {
       onmousedown: () => (li.draggable = true),
       onmouseup: () => (li.draggable = false),
     }, "⠿"),
-    h("span", { class: "icons" }, section.customIcon
-      ? h("img", { alt: "", src: section.customIcon })
+    h("span", { class: "icons" }, customIcon
+      ? h("img", { alt: "", src: customIcon })
       : (section.sites.length ? section.sites.slice(0, isCollection ? 3 : 1) : [""]).map(site =>
         site ? favicon(site) : h("img", { alt: "", src: GLOBE }))),
     h(
@@ -946,8 +972,8 @@ function renderSection(section, index) {
     ),
     sitesRow
   );
-  if (api?.normalizeGroupIcon) {
-    sitesRow.append(...groupIconControls(section).filter(Boolean));
+  if (bridge?.normalizeGroupIcon) {
+    sitesRow.append(...groupIconControls(section, bridge).filter(Boolean));
   }
   li.section = section;
   return li;
@@ -1258,6 +1284,7 @@ async function openBackup() {
   }
 }
 
+let activeRestore;
 async function restoreBackup(text, fileName) {
   let data = null;
   try {
@@ -1268,17 +1295,27 @@ async function restoreBackup(text, fileName) {
     return;
   }
   const restored = parseSections(data.sections);
-  const count = `${restored.length} section${restored.length === 1 ? "" : "s"}`;
-  if (!(await ask(`Replace your sections and options with the ones in ${fileName} (${count})?`, "Restore"))) {
+  const request = {};
+  activeRestore = request;
+  const bridge = iconAPI();
+  const withIcons = restored.filter(section => section.customIcon);
+  if (withIcons.length && !bridge?.decodeStoredGroupIcon) {
+    noteBackup("Custom icons aren't ready. Open Tab Groups settings again and retry.", true);
     return;
   }
-  for (const section of restored) {
-    if (section.customIcon) {
-      section.customIcon = await api.decodeStoredGroupIcon(section.customIcon);
-    }
+  for (const section of withIcons) {
+    section.customIcon = await bridge.decodeStoredGroupIcon(section.customIcon);
+    if (activeRestore !== request) return;
   }
-  sections = restored;
-  save();
+  const count = `${restored.length} section${restored.length === 1 ? "" : "s"}`;
+  if (!(await ask(`Replace your sections and options with the ones in ${fileName} (${count})?`, "Restore")) ||
+      activeRestore !== request) {
+    return;
+  }
+  if (!save(restored)) {
+    noteBackup(`Couldn't restore ${fileName}: the sections could not be saved.`, true);
+    return;
+  }
   const options = data.options ?? {};
   for (const el of optionControls()) {
     if (Object.hasOwn(options, el.dataset.pref)) {
