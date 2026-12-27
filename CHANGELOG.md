@@ -10,10 +10,11 @@ tells Sine an update is available.
 
 ### Added
 
-- Choose a custom icon for any section in the icon-only sidebar. Custom
+- Choose a custom icon for any saved section in the icon-only sidebar. Custom
   icons are included in backups.
-- Single-domain sections check Zen's favicon cache before requesting an
-  icon from the site, then save the result for reuse.
+- Saved single-domain sections without a custom icon check the mod's local
+  cache and Zen's favicon cache. If both miss, the mod requests an icon
+  from the site and saves it locally if found.
 
 ## [1.7.0] - 2026-12-26
 
