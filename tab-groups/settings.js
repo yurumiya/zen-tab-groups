@@ -220,6 +220,7 @@ function parseSections(raw) {
       name: String(s.name ?? ""),
       sites: (Array.isArray(s.sites) ? s.sites : []).map(normalizeSite).filter(Boolean),
       color: /^#[0-9a-f]{6}$/i.test(s.color ?? "") ? s.color : null,
+      customIcon: groupIconUtils.validatePNG(s.customIcon),
       spaces: [...new Set((Array.isArray(s.spaces) ? s.spaces : []).filter(id => SPACE_ID.test(id)))],
       minTabs: Number.isInteger(s.minTabs) && s.minTabs >= 1 && s.minTabs <= MAX_MIN_TABS ? s.minTabs : null,
     }));
@@ -718,6 +719,45 @@ let dragged = null;
 // Collections and ideas whose full site list is shown.
 const expandedSections = new WeakSet();
 const expandedIdeas = new Set();
+const iconSelections = new WeakMap();
+
+function groupIconControls(section) {
+  const status = h("span", { class: "muted small", role: "status" });
+  const picker = h("input", {
+    type: "file",
+    accept: "image/png,image/jpeg,image/webp",
+    hidden: true,
+    onchange: async e => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      const request = {};
+      iconSelections.set(section, request);
+      const icon = await groupIconUtils.normalizeUpload(file).catch(() => null);
+      if (!sections.includes(section) || iconSelections.get(section) !== request) return;
+      if (!icon) {
+        status.textContent = "Choose a valid PNG, JPEG, or WebP image up to 1 MiB.";
+        return;
+      }
+      section.customIcon = icon;
+      save();
+      render();
+    },
+  });
+  return [
+    picker,
+    h("button", { type: "button", class: "chip", onclick: () => picker.click() }, "Choose image…"),
+    section.customIcon && h("button", {
+      type: "button", class: "chip", onclick: () => {
+        iconSelections.delete(section);
+        section.customIcon = null;
+        save();
+        render();
+      },
+    }, "Remove custom icon"),
+    status,
+  ];
+}
 
 function renderSection(section, index) {
   const color = coloredHeaders() ? sectionColor(section) : null;
@@ -881,7 +921,10 @@ function renderSection(section, index) {
       onmousedown: () => (li.draggable = true),
       onmouseup: () => (li.draggable = false),
     }, "⠿"),
-    h("span", { class: "icons" }, (section.sites.length ? section.sites.slice(0, isCollection ? 3 : 1) : [""]).map(site => (site ? favicon(site) : h("img", { alt: "", src: GLOBE })))),
+    h("span", { class: "icons" }, section.customIcon
+      ? h("img", { alt: "", src: section.customIcon })
+      : (section.sites.length ? section.sites.slice(0, isCollection ? 3 : 1) : [""]).map(site =>
+        site ? favicon(site) : h("img", { alt: "", src: GLOBE }))),
     h(
       "div",
       { class: "name-row" },
@@ -903,6 +946,7 @@ function renderSection(section, index) {
     ),
     sitesRow
   );
+  sitesRow.append(...groupIconControls(section).filter(Boolean));
   li.section = section;
   return li;
 }
@@ -1225,6 +1269,11 @@ async function restoreBackup(text, fileName) {
   const count = `${restored.length} section${restored.length === 1 ? "" : "s"}`;
   if (!(await ask(`Replace your sections and options with the ones in ${fileName} (${count})?`, "Restore"))) {
     return;
+  }
+  for (const section of restored) {
+    if (section.customIcon) {
+      section.customIcon = await groupIconUtils.decodeStoredPNG(section.customIcon);
+    }
   }
   sections = restored;
   save();

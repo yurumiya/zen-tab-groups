@@ -5,6 +5,8 @@ const test = require("node:test");
 const { runInNewContext } = require("node:vm");
 
 const script = readFileSync(resolve(__dirname, "../tab-groups.uc.js"), "utf8");
+const iconTools = readFileSync(resolve(__dirname, "../tab-groups/group-icons.js"), "utf8");
+const customIcon = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKuoAAAAASUVORK5CYII=";
 
 function element(localName) {
   const attributes = new Map();
@@ -43,10 +45,11 @@ function setup(getFaviconForPage = async () => null, now = Date.now) {
         : { PlacesUtils: { favicons: { getFaviconForPage } } },
     },
     URL,
-    window: { devicePixelRatio: 1 },
+    window: { devicePixelRatio: 1, atob },
     document: { createElement: element, createXULElement: element },
     getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
     Services: {
+      scriptloader: { loadSubScript: (_url, scope) => runInNewContext(iconTools, scope) },
       io: { newURI: spec => ({ spec, host: new URL(spec).hostname, pathQueryRef: new URL(spec).pathname }) },
       prefs: {
         getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
@@ -63,6 +66,7 @@ function setup(getFaviconForPage = async () => null, now = Date.now) {
   return {
     header,
     getCollapsed,
+    setCustomIcon(icon) { section.customIcon = icon; },
     layout(container) {
       layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
     },
@@ -87,6 +91,24 @@ function setup(getFaviconForPage = async () => null, now = Date.now) {
     },
   };
 }
+
+test("a custom icon takes precedence even if an automatic lookup finishes later", async () => {
+  let finish;
+  const { header, update, setCustomIcon } = setup(() => new Promise(resolve => { finish = resolve; }));
+  const icon = header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon");
+  update(1, false, ["youtube.com"]);
+  setCustomIcon(customIcon);
+  update(1, false, ["youtube.com"]);
+  finish({ dataURI: { spec: "data:image/png;base64,automatic" } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icon.getAttribute("src"), customIcon);
+
+  update(1, false, ["youtube.com", "example.org"]);
+  assert.equal(icon.getAttribute("src"), customIcon);
+  setCustomIcon(null);
+  update(1, false, ["youtube.com", "example.org"]);
+  assert.equal(icon.getAttribute("src"), null);
+});
 
 test("the compact header identifies the section and updates the full count as tabs change", () => {
   const { header, update } = setup();

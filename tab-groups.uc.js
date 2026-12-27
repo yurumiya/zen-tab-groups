@@ -13,6 +13,9 @@
   // wherever the mod manager (Sine, fx-autoconfig, ...) installed it.
   const SCRIPT_URL = Components.stack.filename.split(" -> ").pop().replace(/[?#].*$/, "");
   const SETTINGS_URL = new URL("tab-groups/settings.html", SCRIPT_URL).href;
+  const iconScope = { window, document };
+  Services.scriptloader.loadSubScript(new URL("tab-groups/group-icons.js", SCRIPT_URL).href, iconScope);
+  const groupIconUtils = iconScope.groupIconUtils;
 
   const PREF_BRANCH = "zen.sitegroups.";
   const PREF_SECTIONS = "zen.sitegroups.sections";
@@ -353,6 +356,7 @@
         name: String(s.name ?? ""),
         sites: (Array.isArray(s.sites) ? s.sites : []).map(normalizeSite).filter(Boolean),
         color: /^#[0-9a-f]{6}$/i.test(s.color ?? "") ? s.color : null,
+        customIcon: groupIconUtils.validatePNG(s.customIcon),
         spaces: [...new Set((Array.isArray(s.spaces) ? s.spaces : []).filter(id => SPACE_ID.test(id)))],
         minTabs: Number.isInteger(s.minTabs) && s.minTabs >= 1 && s.minTabs <= MAX_MIN_TABS ? s.minTabs : null,
       }))
@@ -658,17 +662,23 @@
   const compactIconRequests = new WeakMap();
   const ICON_RETRY_MS = 1000;
 
-  async function updateCompactIcon(icon, site, tabs) {
+  async function updateCompactIcon(icon, site, tabs, customIcon) {
     // The raw tab image can belong to the previous page during navigation.
-    const pages = site ? committedSitePages(site, tabs) : new Set();
+    const pages = site && !customIcon ? committedSitePages(site, tabs) : new Set();
     const pageKey = [...pages].join("\n");
     const previous = compactIconRequests.get(icon);
-    if (previous?.site === site && previous.pageKey === pageKey && Date.now() < previous.retryAfter) {
+    if (previous?.site === site && previous.customIcon === customIcon &&
+        previous.pageKey === pageKey && Date.now() < previous.retryAfter) {
       return;
     }
-    const request = { site, pageKey, retryAfter: Infinity };
+    const request = { site, customIcon, pageKey, retryAfter: Infinity };
     compactIconRequests.set(icon, request);
-    if (previous?.site !== site) {
+    if (customIcon) {
+      icon.hidden = true;
+      icon.setAttribute("src", customIcon);
+      return;
+    }
+    if (previous?.site !== site || previous.customIcon) {
       icon.hidden = true;
       icon.removeAttribute("src");
     }
@@ -1021,7 +1031,7 @@
     compact.setAttribute("data-initial", Array.from(label)[0]?.toUpperCase() ?? "?");
     const site = siteHost(section.sites[0]);
     const oneDomain = site && section.sites.every(entry => siteHost(entry) === site);
-    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), oneDomain ? site : "", tabs);
+    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), oneDomain ? site : "", tabs, section.customIcon ?? null);
     const title = `${label} · ${count} ${count === 1 ? "tab" : "tabs"}`;
     compact.setAttribute("title", title);
     if (compactTooltip?.anchorNode === compact) {
