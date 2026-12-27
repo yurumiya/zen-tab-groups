@@ -30,7 +30,7 @@ Keeps your busiest sites at the top of Zen's sidebar. Tabs from YouTube, Reddit 
 1. Install Sine if you don't have it yet.
 2. In Zen, open **Settings → Sine Mods**.
 3. This mod runs JavaScript, so until it's listed in Sine's store, turn on installing JS from unofficial sources in Sine's settings.
-4. Install it from GitHub by entering `oom333/zen-tab-groups`.
+4. Install it from GitHub by entering `yurumiya/zen-tab-groups`.
 5. Restart Zen.
 
 ### Manually (fx-autoconfig)
