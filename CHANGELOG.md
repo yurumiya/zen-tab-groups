@@ -6,6 +6,15 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-27
+
+### Added
+
+- Choose a custom icon for any section in the icon-only sidebar. Custom
+  icons are included in backups.
+- Single-domain sections check Zen's favicon cache before requesting an
+  icon from the site, then save the result for reuse.
+
 ## [1.7.0] - 2026-12-26
 
 ### Added
