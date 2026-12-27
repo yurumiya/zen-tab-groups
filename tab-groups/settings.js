@@ -248,21 +248,35 @@ let sections = load();
 let lastSaved = JSON.stringify(sections);
 const ideaNotes = new Map();
 
-function save(next = sections) {
+function writeSections(next) {
   const previous = lastSaved;
   lastSaved = JSON.stringify(next);
   try {
     prefs.setString(PREF_SECTIONS, lastSaved);
   } catch {
     lastSaved = previous;
+    return false;
+  }
+  return true;
+}
+
+function save(next = sections) {
+  if (!writeSections(next)) {
     if (next === sections) {
-      sections = parseSections(JSON.parse(previous));
-      renderSoon();
+      sections = parseSections(JSON.parse(lastSaved));
+      render();
       noteBackup("Couldn't save the sections. Try removing images or sections.", true);
     }
     return false;
   }
   sections = next;
+  return true;
+}
+
+function saveSectionProperty(section, key, value) {
+  const pending = sections.map(s => s === section ? { ...s, [key]: value } : s);
+  if (!sections.includes(section) || !writeSections(pending)) return false;
+  section[key] = value;
   return true;
 }
 
@@ -310,13 +324,13 @@ async function claim(site, target) {
   if (!site || !site.includes(".") || /\s/.test(site)) {
     return false;
   }
-  if (target.sites.includes(site)) {
+  if (!sections.includes(target) || target.sites.includes(site)) {
     return false;
   }
   const owner = sections.find(s => s !== target && s.sites.includes(site));
   if (owner) {
     const ok = await ask(`${site} is already in “${displayName(owner)}”. Move it to “${displayName(target)}”?`);
-    if (!ok) {
+    if (!ok || !sections.includes(target) || !sections.includes(owner) || !owner.sites.includes(site)) {
       return false;
     }
     owner.sites = owner.sites.filter(d => d !== site);
@@ -745,7 +759,7 @@ const iconSelections = new WeakMap();
 function groupIconControls(section, bridge) {
   const status = h("span", { class: "muted small", role: "status" });
   const saveIcon = icon => {
-    if (save(sections.map(s => s === section ? { ...s, customIcon: icon } : s))) {
+    if (saveSectionProperty(section, "customIcon", icon)) {
       render();
     } else {
       status.textContent = "Couldn't save the icon. Try removing images or sections.";
@@ -783,11 +797,25 @@ function groupIconControls(section, bridge) {
   ];
 }
 
+function sectionIcons(section, isCollection, bridge) {
+  const sites = section.sites.slice(0, isCollection ? 3 : 1);
+  const icons = h("span", { class: "icons" },
+    sites.length ? sites.map(favicon) : h("img", { alt: "", src: GLOBE }));
+  const candidate = section.customIcon;
+  if (candidate && bridge?.decodeStoredGroupIcon) {
+    bridge.decodeStoredGroupIcon(candidate).then(icon => {
+      if (icon && section.customIcon === candidate) {
+        icons.replaceChildren(h("img", { alt: "", src: icon }));
+      }
+    });
+  }
+  return icons;
+}
+
 function renderSection(section, index) {
   const color = coloredHeaders() ? sectionColor(section) : null;
   const isCollection = section.kind === "collection";
   const bridge = iconAPI();
-  const customIcon = bridge?.validateGroupIcon?.(section.customIcon);
 
   const nameInput = h("input", {
     class: "name",
@@ -795,9 +823,16 @@ function renderSection(section, index) {
     placeholder: isCollection ? "Collection name" : defaultName(section.sites[0]) || "Name",
     "aria-label": "Section name",
     oninput: e => {
-      section.name = e.target.value;
-      save();
-      renderPreview();
+      if (saveSectionProperty(section, "name", e.target.value)) {
+        if (e.target.hasAttribute("aria-invalid")) {
+          e.target.removeAttribute("aria-invalid");
+          noteBackup("");
+        }
+        renderPreview();
+      } else {
+        e.target.setAttribute("aria-invalid", "true");
+        noteBackup("Couldn't save the section name. Try a shorter name or removing images.", true);
+      }
     },
   });
 
@@ -947,10 +982,7 @@ function renderSection(section, index) {
       onmousedown: () => (li.draggable = true),
       onmouseup: () => (li.draggable = false),
     }, "⠿"),
-    h("span", { class: "icons" }, customIcon
-      ? h("img", { alt: "", src: customIcon })
-      : (section.sites.length ? section.sites.slice(0, isCollection ? 3 : 1) : [""]).map(site =>
-        site ? favicon(site) : h("img", { alt: "", src: GLOBE }))),
+    sectionIcons(section, isCollection, bridge),
     h(
       "div",
       { class: "name-row" },
@@ -1277,15 +1309,23 @@ async function openBackup() {
     return;
   }
   const fileName = PathUtils.filename(path);
-  try {
-    await restoreBackup(await IOUtils.readUTF8(path), fileName);
-  } catch (ex) {
-    noteBackup(`Couldn't read ${fileName}: ${ex.message}`, true);
-  }
+  await readBackup(fileName, () => IOUtils.readUTF8(path));
 }
 
 let activeRestore;
-async function restoreBackup(text, fileName) {
+
+async function readBackup(fileName, read) {
+  const request = {};
+  activeRestore = request;
+  try {
+    const text = await read();
+    if (activeRestore === request) await restoreBackup(text, fileName, request);
+  } catch (ex) {
+    if (activeRestore === request) noteBackup(`Couldn't read ${fileName}: ${ex.message}`, true);
+  }
+}
+
+async function restoreBackup(text, fileName, request = (activeRestore = {})) {
   let data = null;
   try {
     data = JSON.parse(text);
@@ -1295,8 +1335,6 @@ async function restoreBackup(text, fileName) {
     return;
   }
   const restored = parseSections(data.sections);
-  const request = {};
-  activeRestore = request;
   const bridge = iconAPI();
   const withIcons = restored.filter(section => section.customIcon);
   if (withIcons.length && !bridge?.decodeStoredGroupIcon) {
@@ -1345,7 +1383,7 @@ backupFile.addEventListener("change", async () => {
   const file = backupFile.files[0];
   backupFile.value = "";
   if (file) {
-    await restoreBackup(await file.text(), file.name);
+    await readBackup(file.name, () => file.text());
   }
 });
 

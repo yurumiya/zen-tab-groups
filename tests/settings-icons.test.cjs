@@ -34,7 +34,7 @@ test("JSON backups preserve custom icons and load old or invalid icons as blank"
   assert.equal(sections[2].sites[0], "invalid.example.com");
 });
 
-function setupSettings({ bridge, initial = [] } = {}) {
+function setupSettings({ bridge, initial = [], confirm = async () => true } = {}) {
   const chrome = { ZenSiteGroups: bridge, addEventListener() {} };
   const name = "zen.sitegroups.sections";
   let stored = JSON.stringify(initial);
@@ -51,18 +51,29 @@ function setupSettings({ bridge, initial = [] } = {}) {
       },
     } },
     noteBackup: text => notes.push(text),
-    ask: async () => true,
+    ask: confirm,
     renderSoon() {},
     render() {},
     showOptions() {},
     optionControls: () => [],
   };
   const state = settings.slice(0, settings.indexOf("const coloredHeaders"));
+  const editing = settings.slice(settings.indexOf("async function claim("), settings.indexOf("function move("));
+  const thumbnails = settings.slice(settings.indexOf("function sectionIcons("), settings.indexOf("function renderSection("));
   const restore = settings.slice(settings.indexOf("let activeRestore;"), settings.indexOf("/* ---------- wiring ---------- */"));
-  const api = runInNewContext(`${state}\nconst BACKUP_APP = "zen-tab-groups";\n${restore}\n({
-    restoreBackup, rename() { sections[0].name = "Renamed"; return save(); },
+  const api = runInNewContext(`${state}\nh = mockElement; favicon = mockFavicon;\n${editing}\n${thumbnails}\nconst BACKUP_APP = "zen-tab-groups";\n${restore}\n({
+    restoreBackup, readBackup, addToCollection, sectionIcons, saveSectionProperty,
+    rename() { return saveSectionProperty(sections[0], "name", "Renamed"); },
     current() { return sections; },
-  });`, context);
+  });`, {
+    ...context,
+    mockFavicon: site => ({ src: site }),
+    mockElement: (_tag, props, ...children) => ({
+      ...props,
+      children: children.flat(),
+      replaceChildren(...nodes) { this.children = nodes; },
+    }),
+  });
   return { ...api, chrome, notes, persisted: () => JSON.parse(stored) };
 }
 
@@ -100,4 +111,51 @@ test("an oversized backup write leaves both the saved and displayed sections int
   assert.equal(settings.persisted()[0].name, "Original");
   assert.equal(settings.current()[0].name, "Original");
   assert.match(settings.notes.at(-1), /could not be saved/);
+});
+
+test("saving an icon preserves the destination object held by a confirmed site move", async () => {
+  let approve;
+  const settings = setupSettings({
+    initial: [{ name: "Destination", kind: "collection" }, { name: "Origin", sites: ["example.com"] }],
+    confirm: () => new Promise(resolve => { approve = resolve; }),
+  });
+  const destination = settings.current()[0];
+  const moving = settings.addToCollection(destination, "example.com");
+  assert.equal(settings.saveSectionProperty(destination, "customIcon", png), true);
+  approve(true);
+  assert.equal(await moving, true);
+  assert.equal(settings.persisted()[0].sites[0], "example.com");
+  assert.equal(settings.persisted()[0].customIcon, png);
+  assert.equal(settings.current()[0], destination);
+});
+
+test("an older file read cannot present a confirmation after a newer backup is selected", async () => {
+  let finishRead;
+  const prompts = [];
+  const settings = setupSettings({ confirm: async text => { prompts.push(text); return true; } });
+  const old = settings.readBackup("old.json", () => new Promise(resolve => { finishRead = resolve; }));
+  await settings.readBackup("new.json", async () => backup([{ name: "New" }]));
+  finishRead(backup([{ name: "Old" }]));
+  await old;
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /new.json/);
+  assert.equal(settings.persisted()[0].name, "New");
+});
+
+test("a rejected name edit can be retried with the same bound section", () => {
+  const settings = setupSettings({ initial: [{ name: "Original" }] });
+  const section = settings.current()[0];
+  assert.equal(settings.saveSectionProperty(section, "name", "X".repeat(1024 * 1024)), false);
+  assert.equal(section.name, "Original");
+  assert.equal(settings.saveSectionProperty(section, "name", "Short"), true);
+  assert.equal(settings.persisted()[0].name, "Short");
+});
+
+test("a corrupt custom thumbnail keeps the site favicon after failed decoding", async () => {
+  const settings = setupSettings();
+  const section = { sites: ["example.com"], customIcon: png };
+  const icons = settings.sectionIcons(section, false, { decodeStoredGroupIcon: async () => null });
+  assert.equal(icons.children[0].src, "example.com");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icons.children[0].src, "example.com");
 });
