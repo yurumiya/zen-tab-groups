@@ -5,15 +5,20 @@ const test = require("node:test");
 const { runInNewContext } = require("node:vm");
 
 const settings = readFileSync(join(__dirname, "../tab-groups/settings.js"), "utf8");
+const browserScript = readFileSync(join(__dirname, "../tab-groups.uc.js"), "utf8");
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKuoAAAAASUVORK5CYII=";
 
 function parse(backup) {
   const end = settings.indexOf("let sections = load();");
-  const context = { window: { atob }, structuredClone };
-  const icons = readFileSync(join(__dirname, "../tab-groups/group-icons.js"), "utf8");
-  runInNewContext(icons, context);
+  const api = runInNewContext(browserScript.replace("whenReady(init);", "return { validateGroupIcon };"), {
+    Components: { stack: { filename: "file:///tab-groups.uc.js" } },
+    URL,
+    window: { atob },
+  });
   return runInNewContext(settings.slice(0, end) + "\nparseSections(raw);", {
-    ...context, raw: JSON.parse(JSON.stringify(backup)).sections,
+    window: { browsingContext: { topChromeWindow: { ZenSiteGroups: api } } },
+    structuredClone,
+    raw: JSON.parse(JSON.stringify(backup)).sections,
   });
 }
 

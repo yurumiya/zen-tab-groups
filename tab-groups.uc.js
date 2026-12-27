@@ -13,9 +13,6 @@
   // wherever the mod manager (Sine, fx-autoconfig, ...) installed it.
   const SCRIPT_URL = Components.stack.filename.split(" -> ").pop().replace(/[?#].*$/, "");
   const SETTINGS_URL = new URL("tab-groups/settings.html", SCRIPT_URL).href;
-  const iconScope = { window, document };
-  Services.scriptloader.loadSubScript(new URL("tab-groups/group-icons.js", SCRIPT_URL).href, iconScope);
-  const groupIconUtils = iconScope.groupIconUtils;
 
   const PREF_BRANCH = "zen.sitegroups.";
   const PREF_SECTIONS = "zen.sitegroups.sections";
@@ -356,7 +353,7 @@
         name: String(s.name ?? ""),
         sites: (Array.isArray(s.sites) ? s.sites : []).map(normalizeSite).filter(Boolean),
         color: /^#[0-9a-f]{6}$/i.test(s.color ?? "") ? s.color : null,
-        customIcon: groupIconUtils.validatePNG(s.customIcon),
+        customIcon: validateGroupIcon(s.customIcon),
         spaces: [...new Set((Array.isArray(s.spaces) ? s.spaces : []).filter(id => SPACE_ID.test(id)))],
         minTabs: Number.isInteger(s.minTabs) && s.minTabs >= 1 && s.minTabs <= MAX_MIN_TABS ? s.minTabs : null,
       }))
@@ -611,6 +608,70 @@
     });
   }
 
+  const MAX_ICON_BYTES = 1024 * 1024;
+  const MAX_ICON_EDGE = 64;
+  const PNG_PREFIX = "data:image/png;base64,";
+
+  function validateGroupIcon(value) {
+    if (typeof value !== "string" || value.length > 44000 || !value.startsWith(PNG_PREFIX)) return null;
+    try {
+      const bytes = window.atob(value.slice(PNG_PREFIX.length));
+      const withinBound = offset => bytes.slice(offset, offset + 3) === "\0\0\0" &&
+        bytes.charCodeAt(offset + 3) > 0 && bytes.charCodeAt(offset + 3) <= MAX_ICON_EDGE;
+      return bytes.startsWith("\x89PNG\r\n\x1a\n\0\0\0\rIHDR") && withinBound(16) && withinBound(20) &&
+        bytes.endsWith("\0\0\0\0IEND\xaeB\`\x82") ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function renderGroupIcon(image) {
+    const width = image.naturalWidth ?? image.width;
+    const height = image.naturalHeight ?? image.height;
+    if (!(width > 0 && height > 0)) return null;
+    const scale = Math.min(1, MAX_ICON_EDGE / width, MAX_ICON_EDGE / height);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    return validateGroupIcon(canvas.toDataURL("image/png"));
+  }
+
+  function rasterType(bytes) {
+    const head = String.fromCharCode(...bytes.subarray(0, 16));
+    if (head.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+    if (head.startsWith("\xff\xd8\xff")) return "image/jpeg";
+    if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return "image/webp";
+    if (head.startsWith("\0\0\x01\0")) return "image/x-icon";
+    if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) return "image/gif";
+    return null;
+  }
+
+  async function normalizeGroupIcon(file) {
+    if (!file.size || file.size > MAX_ICON_BYTES) return null;
+    const type = rasterType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+    if (!["image/png", "image/jpeg", "image/webp"].includes(type)) return null;
+    const bitmap = await window.createImageBitmap(file);
+    try {
+      return renderGroupIcon(bitmap);
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  async function decodeStoredGroupIcon(value) {
+    const png = validateGroupIcon(value);
+    if (!png) return null;
+    try {
+      const bytes = Uint8Array.from(window.atob(png.slice(PNG_PREFIX.length)), c => c.charCodeAt(0));
+      const bitmap = await window.createImageBitmap(new window.Blob([bytes], { type: "image/png" }));
+      bitmap.close();
+      return png;
+    } catch {
+      return null;
+    }
+  }
+
   function iconCandidates(site) {
     const list = [];
     // An open tab on exactly this site (not a sub-site: a YouTube Music tab
@@ -641,44 +702,135 @@
     return pages;
   }
 
+  function safeFaviconSource(image) {
+    if (/^data:image\/svg\+xml[;,]/i.test(image)) {
+      const { getMozRemoteImageURL } = ChromeUtils.importESModule("moz-src:///toolkit/modules/FaviconUtils.sys.mjs");
+      return getMozRemoteImageURL(image, { size: Math.floor(16 * window.devicePixelRatio), stretch: false });
+    }
+    return /^data:image\/(?:png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon|bmp)[;,]/i.test(image) ? image : null;
+  }
+
   async function savedSiteFavicon(site, pages) {
     const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
     const roots = [`https://${site}/`, `https://www.${site}/`, `http://${site}/`, `http://www.${site}/`];
     for (const spec of new Set([...pages, ...roots])) {
       const favicon = await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(spec));
-      let image = favicon?.dataURI?.spec;
-      if (!image) {
-        continue;
+      const image = safeFaviconSource(favicon?.dataURI?.spec);
+      if (image) {
+        return { image, fromOpenPage: pages.has(spec) };
       }
-      if (/^data:image\/svg\+xml[;,]/i.test(image)) {
-        const { getMozRemoteImageURL } = ChromeUtils.importESModule("moz-src:///toolkit/modules/FaviconUtils.sys.mjs");
-        image = getMozRemoteImageURL(image, { size: Math.floor(16 * window.devicePixelRatio), stretch: false });
-      }
-      return { image, fromOpenPage: pages.has(spec) };
     }
     return null;
   }
 
   const compactIconRequests = new WeakMap();
   const ICON_RETRY_MS = 1000;
+  const AUTO_ICON_RETRY_MS = 24 * 60 * 60 * 1000;
+  const autoIconPref = site => `${PREF_BRANCH}auto-favicon.${encodeURIComponent(site)}`;
+
+  function singleSite(section) {
+    const site = siteHost(section.sites[0]);
+    return site && section.sites.every(entry => siteHost(entry) === site) ? site : "";
+  }
+
+  function savedFaviconSites() {
+    return new Set(getSections().filter(section => !section.customIcon).map(singleSite).filter(Boolean));
+  }
+
+  function autoIconState(site) {
+    const data = readJSON(autoIconPref(site), null);
+    return { icon: validateGroupIcon(data?.icon), retryAfter: Number(data?.retryAfter) || 0 };
+  }
+
+  async function fetchSiteIcon(site) {
+    const url = URL.parse(`https://${site}/favicon.ico`);
+    if (!url || url.hostname !== site || url.origin !== `https://${site}` || url.pathname !== "/favicon.ico") {
+      return null;
+    }
+    const response = await fetch(url.href, {
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.body) {
+      return null;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let length = 0;
+    try {
+      if (!response.ok) return null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        length += value.byteLength;
+        if (length > MAX_ICON_BYTES) return null;
+        chunks.push(value);
+      }
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const mediaType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    const type = rasterType(bytes) || (mediaType === "image/svg+xml" ? mediaType : null);
+    return type ? safeFaviconSource(`data:${type};base64,${bytes.toBase64()}`) : null;
+  }
+
+  async function storeSiteIcon(site, source) {
+    if (!source) return false;
+    const image = await loadImage(source);
+    if (!image) return false;
+    let icon;
+    try {
+      icon = renderGroupIcon(image);
+    } catch {
+      return false;
+    }
+    if (icon && !autoIconState(site).icon) {
+      writeJSON(autoIconPref(site), { icon, retryAfter: 0 });
+    }
+    return !!icon;
+  }
+
+  async function acquireSavedFavicon(site, allowNetwork) {
+    if (!modEnabled || !savedFaviconSites().has(site) || autoIconState(site).icon) return;
+    const pages = committedSitePages(site, gBrowser.tabs);
+    const cached = await savedSiteFavicon(site, pages).catch(() => null);
+    if (await storeSiteIcon(site, cached?.image)) return;
+
+    // These synchronous pref operations share one claim across all browser windows.
+    const { icon, retryAfter } = autoIconState(site);
+    if (!allowNetwork || icon || retryAfter > Date.now() || !modEnabled || !savedFaviconSites().has(site)) return;
+    writeJSON(autoIconPref(site), { icon: null, retryAfter: Date.now() + AUTO_ICON_RETRY_MS });
+    await storeSiteIcon(site, await fetchSiteIcon(site).catch(() => null));
+  }
 
   async function updateCompactIcon(icon, site, tabs, customIcon) {
     // The raw tab image can belong to the previous page during navigation.
-    const pages = site && !customIcon ? committedSitePages(site, tabs) : new Set();
+    const localIcon = customIcon || (site ? autoIconState(site).icon : null);
+    const pages = site && !localIcon ? committedSitePages(site, tabs) : new Set();
     const pageKey = [...pages].join("\n");
     const previous = compactIconRequests.get(icon);
-    if (previous?.site === site && previous.customIcon === customIcon &&
+    if (previous?.site === site && previous.localIcon === localIcon &&
         previous.pageKey === pageKey && Date.now() < previous.retryAfter) {
       return;
     }
-    const request = { site, customIcon, pageKey, retryAfter: Infinity };
+    const request = { site, localIcon, pageKey, retryAfter: Infinity };
     compactIconRequests.set(icon, request);
-    if (customIcon) {
-      icon.hidden = true;
-      icon.setAttribute("src", customIcon);
+    if (localIcon) {
+      if (icon.getAttribute("src") !== localIcon) {
+        icon.hidden = true;
+        icon.setAttribute("src", localIcon);
+      }
       return;
     }
-    if (previous?.site !== site || previous.customIcon) {
+    if (previous?.site !== site || previous.localIcon) {
       icon.hidden = true;
       icon.removeAttribute("src");
     }
@@ -1029,9 +1181,7 @@
     header.toggleAttribute("zsg-empty", !count);
     const compact = header.querySelector(".zsg-compact");
     compact.setAttribute("data-initial", Array.from(label)[0]?.toUpperCase() ?? "?");
-    const site = siteHost(section.sites[0]);
-    const oneDomain = site && section.sites.every(entry => siteHost(entry) === site);
-    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), oneDomain ? site : "", tabs, section.customIcon ?? null);
+    updateCompactIcon(compact.querySelector(".zsg-compact-icon"), singleSite(section), tabs, section.customIcon ?? null);
     const title = `${label} · ${count} ${count === 1 ? "tab" : "tabs"}`;
     compact.setAttribute("title", title);
     if (compactTooltip?.anchorNode === compact) {
@@ -2184,7 +2334,10 @@
     setupMenus();
 
     // Used by the settings page.
-    window.ZenSiteGroups = { getSections, setSections, defaultSections, normalizeSite, defaultName, displayName, iconColor, getSpaces };
+    window.ZenSiteGroups = {
+      getSections, setSections, defaultSections, normalizeSite, defaultName, displayName, iconColor, getSpaces,
+      validateGroupIcon, normalizeGroupIcon, decodeStoredGroupIcon,
+    };
     for (const pref of OLD_ICON_COLOR_PREFS) {
       if (Services.prefs.prefHasUserValue(pref)) {
         Services.prefs.clearUserPref(pref);
@@ -2192,6 +2345,25 @@
     }
 
     const tabContainer = gBrowser.tabContainer;
+    const { PrivateBrowsingUtils } = ChromeUtils.importESModule("resource://gre/modules/PrivateBrowsingUtils.sys.mjs");
+    const privateWindow = PrivateBrowsingUtils.isWindowPrivate(window);
+    let eligibleIconSites = new Set();
+    let iconSetupTimer;
+    async function acquireFavicons(sites, allowNetwork) {
+      for (const site of sites) {
+        await acquireSavedFavicon(site, allowNetwork).catch(ex => console.error("[Tab Groups] Favicon lookup failed", ex));
+      }
+    }
+    function queueSavedIcons() {
+      if (privateWindow) return;
+      clearTimeout(iconSetupTimer);
+      iconSetupTimer = setTimeout(() => {
+        const sites = modEnabled ? savedFaviconSites() : new Set();
+        const added = [...sites].filter(site => !eligibleIconSites.has(site));
+        eligibleIconSites = sites;
+        void acquireFavicons(added, true);
+      }, 500);
+    }
     // TabBrowserDiscarded / TabBrowserInserted: a tab unloaded or loaded
     // again, for the Unload button.
     for (const type of ["TabOpen", "TabClose", "TabMove", "TabPinned", "TabUnpinned", "TabSelect", "TabGrouped", "TabUngrouped", "TabBrowserDiscarded", "TabBrowserInserted"]) {
@@ -2220,6 +2392,7 @@
     });
     tabContainer.addEventListener("TabSelect", e => unmarkNew(e.target));
     let iconRefresh;
+    const changedIconHosts = new Set();
     tabContainer.addEventListener("TabAttrModified", e => {
       if (!e.detail?.changed?.includes("image")) {
         return;
@@ -2227,8 +2400,20 @@
       if (unsureSites.size) {
         retryUnsureColors();
       }
+      const spec = e.target.linkedBrowser?.currentURI?.spec;
+      if (spec && /^https?:\/\//i.test(spec)) {
+        changedIconHosts.add(new URL(spec).hostname);
+      }
       clearTimeout(iconRefresh);
-      iconRefresh = setTimeout(schedule, ICON_RETRY_MS * 2);
+      iconRefresh = setTimeout(() => {
+        schedule();
+        if (!privateWindow && modEnabled) {
+          const sites = [...savedFaviconSites()].filter(site =>
+            changedIconHosts.has(site) || changedIconHosts.has(`www.${site}`));
+          void acquireFavicons(sites, false);
+        }
+        changedIconHosts.clear();
+      }, ICON_RETRY_MS * 2);
     });
 
     const { STATE_START, STATE_STOP, STATE_IS_DOCUMENT } = Ci.nsIWebProgressListener;
@@ -2263,13 +2448,22 @@
     });
 
     // Any zen.sitegroups.* change (settings page, menus, collapsing, colors).
-    const prefObserver = { observe: schedule };
+    const prefObserver = { observe: (_subject, _topic, pref) => {
+      schedule();
+      if (pref === PREF_SECTIONS) queueSavedIcons();
+    } };
     // Zen flips this pref whenever a mod is switched on/off in Settings.
-    const modsObserver = { observe: () => refreshModEnabled().then(schedule) };
+    const refresh = () => refreshModEnabled().then(() => {
+      schedule();
+      queueSavedIcons();
+    });
+    const modsObserver = { observe: refresh };
     const modPrefs = ["zen.mods.updated-value-observer", "zen.themes.disable-all"];
     Services.prefs.addObserver(PREF_BRANCH, prefObserver);
     modPrefs.forEach(p => Services.prefs.addObserver(p, modsObserver));
     window.addEventListener("unload", () => {
+      clearTimeout(iconSetupTimer);
+      clearTimeout(iconRefresh);
       Services.prefs.removeObserver(PREF_BRANCH, prefObserver);
       modPrefs.forEach(p => Services.prefs.removeObserver(p, modsObserver));
     });
@@ -2277,7 +2471,7 @@
     // Settings may already be open (e.g. restored from the last session).
     gBrowser.browsers.forEach(hookModCard);
 
-    refreshModEnabled().then(schedule);
+    refresh();
   }
 
   function whenReady(fn) {

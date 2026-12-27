@@ -5,7 +5,6 @@ const test = require("node:test");
 const { runInNewContext } = require("node:vm");
 
 const script = readFileSync(resolve(__dirname, "../tab-groups.uc.js"), "utf8");
-const iconTools = readFileSync(resolve(__dirname, "../tab-groups/group-icons.js"), "utf8");
 const customIcon = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKuoAAAAASUVORK5CYII=";
 
 function element(localName) {
@@ -34,9 +33,18 @@ function element(localName) {
   return node;
 }
 
-function setup(getFaviconForPage = async () => null, now = Date.now) {
-  const prefs = new Map();
+function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = new Map(), fetch } = {}) {
+  class TestImage {
+    set src(_value) {
+      this.naturalWidth = this.naturalHeight = 16;
+      queueMicrotask(() => this.onload());
+    }
+  }
   const context = {
+    AbortSignal,
+    fetch,
+    setTimeout: () => {},
+    gBrowser: { tabs: [] },
     Components: { stack: { filename: "file:///tab-groups.uc.js" } },
     Date: { now },
     ChromeUtils: {
@@ -45,11 +53,15 @@ function setup(getFaviconForPage = async () => null, now = Date.now) {
         : { PlacesUtils: { favicons: { getFaviconForPage } } },
     },
     URL,
-    window: { devicePixelRatio: 1, atob },
-    document: { createElement: element, createXULElement: element },
+    window: { devicePixelRatio: 1, atob, Image: TestImage },
+    document: {
+      createElement: tag => tag === "canvas"
+        ? { getContext: () => ({ drawImage() {} }), toDataURL: () => customIcon }
+        : element(tag),
+      createXULElement: element,
+    },
     getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
     Services: {
-      scriptloader: { loadSubScript: (_url, scope) => runInNewContext(iconTools, scope) },
       io: { newURI: spec => ({ spec, host: new URL(spec).hostname, pathQueryRef: new URL(spec).pathname }) },
       prefs: {
         getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
@@ -57,15 +69,19 @@ function setup(getFaviconForPage = async () => null, now = Date.now) {
       },
     },
   };
-  const { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL } = runInNewContext(script.replace(
+  const { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL, acquireSavedFavicon, savedFaviconSites } = runInNewContext(script.replace(
     "whenReady(init);",
-    "animated = (_container, change) => change(); return { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL };",
+    `animated = (_container, change) => change(); return { makeHeader, updateHeader, layoutSection, getCollapsed, pendingURL,
+      acquireSavedFavicon: typeof acquireSavedFavicon === "function" && acquireSavedFavicon,
+      savedFaviconSites: typeof savedFaviconSites === "function" && savedFaviconSites };`,
   ), context);
   const header = makeHeader("Social");
   const section = { kind: "collection", name: "Social", sites: ["reddit.com", "facebook.com"] };
   return {
     header,
     getCollapsed,
+    acquireSavedFavicon,
+    savedFaviconSites,
     setCustomIcon(icon) { section.customIcon = icon; },
     layout(container) {
       layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
@@ -330,4 +346,90 @@ test("a finished cache miss restores the initial after same-site navigation", as
   assert.equal(icon.getAttribute("src"), null);
   assert.equal(icon.hidden, true);
   assert.equal(button.getAttribute("data-initial"), "S");
+});
+
+function faviconPrefs(sections = [{ sites: ["example.com"] }]) {
+  return new Map([["zen.sitegroups.sections", JSON.stringify(sections)]]);
+}
+
+test("a Places hit is stored and reused on restart without contacting the site", async () => {
+  const prefs = faviconPrefs();
+  let networkRequests = 0;
+  let restartLookups = 0;
+  const noNetwork = () => { networkRequests++; };
+  const first = setup(async () => ({ dataURI: { spec: customIcon } }), Date.now, { prefs, fetch: noNetwork });
+  await first.acquireSavedFavicon("example.com", true);
+  const restarted = setup(async () => { restartLookups++; }, Date.now, { prefs, fetch: noNetwork });
+  await restarted.acquireSavedFavicon("example.com", true);
+  restarted.update(0, false, ["example.com"]);
+  assert.equal(restarted.header.querySelector(".zsg-compact").querySelector(".zsg-compact-icon").getAttribute("src"), customIcon);
+  assert.equal(networkRequests, 0);
+  assert.equal(restartLookups, 0);
+});
+
+test("two windows share a single direct favicon request and persist the result", async () => {
+  const prefs = faviconPrefs();
+  const png = Uint8Array.fromBase64(customIcon.split(",")[1]);
+  const requests = [];
+  const fetch = async (url, options) => {
+    requests.push([url, options]);
+    return new Response(png, { headers: { "Content-Type": "image/png" } });
+  };
+  const first = setup(undefined, Date.now, { prefs, fetch });
+  const second = setup(undefined, Date.now, { prefs, fetch });
+  await Promise.all([first.acquireSavedFavicon("example.com", true), second.acquireSavedFavicon("example.com", true)]);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0][0], "https://example.com/favicon.ico");
+  assert.equal(requests[0][1].credentials, "omit");
+  assert.equal(requests[0][1].redirect, "error");
+  assert.equal(requests[0][1].referrerPolicy, "no-referrer");
+  assert.equal(JSON.parse(prefs.get("zen.sitegroups.auto-favicon.example.com")).icon, customIcon);
+});
+
+test("failed direct lookups cool down, and cache-only retries never request the site", async () => {
+  let now = 1;
+  let requests = 0;
+  const { acquireSavedFavicon } = setup(undefined, () => now, {
+    prefs: faviconPrefs(),
+    fetch: async () => { requests++; return new Response(null, { status: 404 }); },
+  });
+  await acquireSavedFavicon("example.com", false);
+  await acquireSavedFavicon("example.com", true);
+  await acquireSavedFavicon("example.com", true);
+  now += 24 * 60 * 60 * 1000;
+  await acquireSavedFavicon("example.com", false);
+  assert.equal(requests, 1);
+  await acquireSavedFavicon("example.com", true);
+  assert.equal(requests, 2);
+});
+
+test("only saved single-domain configurations without overrides are eligible", async () => {
+  const prefs = faviconPrefs([
+    { sites: ["example.com/team", "example.com/project"] },
+    { sites: ["two.example.com", "three.example.com"] },
+    { sites: ["custom.example.com"], customIcon },
+    { kind: "collection", sites: [] },
+  ]);
+  let requests = 0;
+  const { savedFaviconSites, acquireSavedFavicon } = setup(undefined, Date.now, {
+    prefs, fetch: () => { requests++; },
+  });
+  assert.deepEqual([...savedFaviconSites()], ["example.com"]);
+  await acquireSavedFavicon("temporary.example.com", true);
+  prefs.set("zen.sitegroups.sections", JSON.stringify([{ sites: ["changed.example.com"] }]));
+  assert.deepEqual([...savedFaviconSites()], ["changed.example.com"]);
+  await acquireSavedFavicon("example.com", true);
+  assert.equal(requests, 0);
+});
+
+test("a direct response over the size limit is discarded even if it starts with a PNG", async () => {
+  const prefs = faviconPrefs();
+  const body = new Uint8Array(1024 * 1024 + 1);
+  body.set(Uint8Array.fromBase64(customIcon.split(",")[1]));
+  const { acquireSavedFavicon } = setup(undefined, Date.now, {
+    prefs,
+    fetch: async () => new Response(body, { headers: { "Content-Type": "image/png" } }),
+  });
+  await acquireSavedFavicon("example.com", true);
+  assert.equal(JSON.parse(prefs.get("zen.sitegroups.auto-favicon.example.com")).icon, null);
 });

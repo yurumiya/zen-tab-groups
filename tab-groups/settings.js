@@ -220,7 +220,7 @@ function parseSections(raw) {
       name: String(s.name ?? ""),
       sites: (Array.isArray(s.sites) ? s.sites : []).map(normalizeSite).filter(Boolean),
       color: /^#[0-9a-f]{6}$/i.test(s.color ?? "") ? s.color : null,
-      customIcon: groupIconUtils.validatePNG(s.customIcon),
+      customIcon: api?.validateGroupIcon?.(s.customIcon) ?? null,
       spaces: [...new Set((Array.isArray(s.spaces) ? s.spaces : []).filter(id => SPACE_ID.test(id)))],
       minTabs: Number.isInteger(s.minTabs) && s.minTabs >= 1 && s.minTabs <= MAX_MIN_TABS ? s.minTabs : null,
     }));
@@ -733,7 +733,7 @@ function groupIconControls(section) {
       if (!file) return;
       const request = {};
       iconSelections.set(section, request);
-      const icon = await groupIconUtils.normalizeUpload(file).catch(() => null);
+      const icon = await api.normalizeGroupIcon(file).catch(() => null);
       if (!sections.includes(section) || iconSelections.get(section) !== request) return;
       if (!icon) {
         status.textContent = "Choose a valid PNG, JPEG, or WebP image up to 1 MiB.";
@@ -946,7 +946,9 @@ function renderSection(section, index) {
     ),
     sitesRow
   );
-  sitesRow.append(...groupIconControls(section).filter(Boolean));
+  if (api?.normalizeGroupIcon) {
+    sitesRow.append(...groupIconControls(section).filter(Boolean));
+  }
   li.section = section;
   return li;
 }
@@ -1272,7 +1274,7 @@ async function restoreBackup(text, fileName) {
   }
   for (const section of restored) {
     if (section.customIcon) {
-      section.customIcon = await groupIconUtils.decodeStoredPNG(section.customIcon);
+      section.customIcon = await api.decodeStoredGroupIcon(section.customIcon);
     }
   }
   sections = restored;
