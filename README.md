@@ -94,6 +94,12 @@ Behavior:
 
 On the settings page, **Save backup…** writes your sections and options to a `.json` file. **Restore from backup…** loads one back, replacing your current sections and options.
 
+### Group icons
+
+Use **Choose image…** in a section’s settings to show a custom icon in the icon-only sidebar. Custom icons are included in backups. **Remove custom icon** restores the automatic icon or section initial.
+
+Single-domain sections reuse a favicon stored in your Zen profile. The mod checks Zen’s favicon cache before making a direct request to the site for an icon when it first needs one. Multi-domain sections show their initial unless you choose an image.
+
 ### Collection ideas
 
 Add a ready-made collection with one click. If you already have a collection with the same name (say, your own "Banking"), the idea offers to add just the sites you're missing instead.
