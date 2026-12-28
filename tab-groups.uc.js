@@ -285,7 +285,7 @@
     tab[zsg-dragged]::before { display: none; }
     :root[zsg-dragging] .zsg-header[zsg-dragged] .zsg-clear { display: none; }
 
-    tab[zsg-collapsed]:not([selected], [multiselected]) { display: none !important; }
+    #tabbrowser-tabs .tabbrowser-tab[zsg-collapsed]:not([selected], [multiselected]) { display: none !important; }
     [zsg-split][zsg-collapsed]:not(:has(tab[selected], tab[multiselected])) { display: none !important; }
 
     /* A new tab not looked at yet, and the folded header that hides one. */
