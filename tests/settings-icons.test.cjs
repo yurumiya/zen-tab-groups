@@ -59,16 +59,17 @@ function setupSettings({ bridge, initial = [], confirm = async () => true } = {}
   };
   const state = settings.slice(0, settings.indexOf("const coloredHeaders"));
   const editing = settings.slice(settings.indexOf("async function claim("), settings.indexOf("function move("));
-  const thumbnails = settings.slice(settings.indexOf("function sectionIcons("), settings.indexOf("function renderSection("));
+  const thumbnails = settings.slice(settings.indexOf("const iconSelections"), settings.indexOf("function renderSection("));
   const restore = settings.slice(settings.indexOf("let activeRestore;"), settings.indexOf("/* ---------- wiring ---------- */"));
-  const api = runInNewContext(`${state}\nh = mockElement; favicon = mockFavicon;\n${editing}\n${thumbnails}\nconst BACKUP_APP = "zen-tab-groups";\n${restore}\n({
+  const api = runInNewContext(`${state}\nh = mockElement; favicon = mockFavicon;\n${editing}\n${thumbnails}\nlet focusAfterRender;\nconst BACKUP_APP = "zen-tab-groups";\n${restore}\n({
     restoreBackup, readBackup, addToCollection, sectionIcons, saveSectionProperty,
     rename() { return saveSectionProperty(sections[0], "name", "Renamed"); },
     current() { return sections; },
   });`, {
     ...context,
     mockFavicon: site => ({ src: site }),
-    mockElement: (_tag, props, ...children) => ({
+    mockElement: (tag, props, ...children) => ({
+      tag,
       ...props,
       children: children.flat(),
       replaceChildren(...nodes) { this.children = nodes; },
@@ -158,4 +159,25 @@ test("a corrupt custom thumbnail keeps the site favicon after failed decoding", 
   assert.equal(icons.children[0].src, "example.com");
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(icons.children[0].src, "example.com");
+  assert.equal(icons.children.some(child => child.tag === "button"), false);
+});
+
+test("removing a custom thumbnail clears the saved icon and restores the site favicon", async () => {
+  const bridge = { decodeStoredGroupIcon: async icon => icon };
+  const settings = setupSettings({
+    bridge,
+    initial: [{ name: "Example", sites: ["example.com"], customIcon: png }],
+  });
+  const section = settings.current()[0];
+  const icons = settings.sectionIcons(section, false, bridge, {});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(icons.children[0].src, png);
+  const remove = icons.children.find(child => child.tag === "button");
+  assert.ok(remove, "the custom thumbnail has a remove button");
+  remove.onclick();
+  assert.equal(settings.persisted()[0].customIcon, null);
+
+  const refreshed = settings.sectionIcons(section, false, bridge, {});
+  assert.equal(refreshed.children[0].src, "example.com");
+  assert.equal(refreshed.children.some(child => child.tag === "button"), false);
 });

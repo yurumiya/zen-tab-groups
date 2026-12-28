@@ -103,7 +103,7 @@ button, input { font: inherit; color: inherit; }
   font-size: 15px;
 }
 
-.icons { grid-area: icons; display: flex; }
+.icons { grid-area: icons; display: flex; position: relative; }
 .icons img {
   width: 20px;
   height: 20px;
@@ -112,6 +112,31 @@ button, input { font: inherit; color: inherit; }
   outline: 2px solid var(--raised);
 }
 .icons img + img { margin-left: -6px; }
+
+.remove-group-icon {
+  position: absolute;
+  inset-block-start: -5px;
+  inset-inline-end: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #595959;
+  color: white;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .icons:not(:hover):not(:focus-within) .remove-group-icon {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 
 .name-row { grid-area: name; display: flex; align-items: center; gap: 10px; min-width: 0; }
 

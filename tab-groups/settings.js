@@ -756,15 +756,18 @@ const expandedSections = new WeakSet();
 const expandedIdeas = new Set();
 const iconSelections = new WeakMap();
 
-function groupIconControls(section, bridge) {
-  const status = h("span", { class: "muted small", role: "status" });
-  const saveIcon = icon => {
-    if (saveSectionProperty(section, "customIcon", icon)) {
-      render();
-    } else {
-      status.textContent = "Couldn't save the icon. Try removing images or sections.";
+function saveGroupIcon(section, icon, status) {
+  if (saveSectionProperty(section, "customIcon", icon)) {
+    if (icon === null) {
+      focusAfterRender = { section, selector: ".choose-group-icon" };
     }
-  };
+    render();
+  } else {
+    status.textContent = "Couldn't save the icon. Try removing images or sections.";
+  }
+}
+
+function groupIconControls(section, bridge, status) {
   const picker = h("input", {
     type: "file",
     accept: "image/png,image/jpeg,image/webp",
@@ -781,23 +784,17 @@ function groupIconControls(section, bridge) {
         status.textContent = "Choose a valid PNG, JPEG, or WebP image up to 1 MiB.";
         return;
       }
-      saveIcon(icon);
+      saveGroupIcon(section, icon, status);
     },
   });
   return [
     picker,
-    h("button", { type: "button", class: "chip", onclick: () => picker.click() }, "Choose image…"),
-    section.customIcon && h("button", {
-      type: "button", class: "chip", onclick: () => {
-        iconSelections.delete(section);
-        saveIcon(null);
-      },
-    }, "Remove custom icon"),
+    h("button", { type: "button", class: "chip choose-group-icon", onclick: () => picker.click() }, "Choose image…"),
     status,
   ];
 }
 
-function sectionIcons(section, isCollection, bridge) {
+function sectionIcons(section, isCollection, bridge, status) {
   const sites = section.sites.slice(0, isCollection ? 3 : 1);
   const icons = h("span", { class: "icons" },
     sites.length ? sites.map(favicon) : h("img", { alt: "", src: GLOBE }));
@@ -805,7 +802,18 @@ function sectionIcons(section, isCollection, bridge) {
   if (candidate && bridge?.decodeStoredGroupIcon) {
     bridge.decodeStoredGroupIcon(candidate).then(icon => {
       if (icon && section.customIcon === candidate) {
-        icons.replaceChildren(h("img", { alt: "", src: icon }));
+        icons.replaceChildren(
+          h("img", { alt: "", src: icon }),
+          h("button", {
+            type: "button",
+            class: "remove-group-icon",
+            "aria-label": "Remove custom icon",
+            onclick: () => {
+              iconSelections.delete(section);
+              saveGroupIcon(section, null, status);
+            },
+          }, "×")
+        );
       }
     });
   }
@@ -816,6 +824,7 @@ function renderSection(section, index) {
   const color = coloredHeaders() ? sectionColor(section) : null;
   const isCollection = section.kind === "collection";
   const bridge = iconAPI();
+  const iconStatus = h("span", { class: "muted small", role: "status" });
 
   const nameInput = h("input", {
     class: "name",
@@ -982,7 +991,7 @@ function renderSection(section, index) {
       onmousedown: () => (li.draggable = true),
       onmouseup: () => (li.draggable = false),
     }, "⠿"),
-    sectionIcons(section, isCollection, bridge),
+    sectionIcons(section, isCollection, bridge, iconStatus),
     h(
       "div",
       { class: "name-row" },
@@ -1005,7 +1014,7 @@ function renderSection(section, index) {
     sitesRow
   );
   if (bridge?.normalizeGroupIcon) {
-    sitesRow.append(...groupIconControls(section, bridge).filter(Boolean));
+    sitesRow.append(...groupIconControls(section, bridge, iconStatus));
   }
   li.section = section;
   return li;
