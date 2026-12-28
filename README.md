@@ -96,7 +96,7 @@ On the settings page, **Save backup…** writes your sections and options to a `
 
 ### Group icons
 
-Use **Choose image…** in a section’s settings to show a custom icon in the icon-only sidebar. Custom icons are included in backups. **Remove custom icon** restores the automatic icon or section initial.
+Use **Choose image…** in a section’s settings to show a custom icon in the icon-only sidebar. Custom icons are included in backups. Hover over the custom thumbnail or tab to its **×** button to remove the image and restore the automatic icon or section initial.
 
 Single-domain sections reuse a favicon stored in your Zen profile. The mod checks Zen’s favicon cache before making a direct request to the site for an icon when it first needs one. Multi-domain sections show their initial unless you choose an image.
 
