@@ -323,6 +323,15 @@ test("compact group accents keep readable group colors and lighten dark colors f
   for (const row of [first, split, pane]) {
     assert.equal(accent(row), "#ffaa55");
   }
+  const compactLine = row => row.style.get("--zsg-compact-line");
+  layout(container, { ...opts, singleColor: "#cba6f7", strength: 10 });
+  const lightTintLine = compactLine(first);
+  assert.equal(lightTintLine, "rgb(103, 86, 129)");
+  layout(container, { ...opts, singleColor: "#cba6f7", strength: 44 });
+  const strongTintLine = compactLine(first);
+  assert.ok(strongTintLine && strongTintLine !== lightTintLine);
+  assert.equal(compactLine(split), strongTintLine);
+  assert.equal(compactLine(pane), strongTintLine);
   layout(container, { ...opts, singleColor: "#102030" });
   const lighter = accent(first);
   assert.match(lighter, /^#[0-9a-f]{6}$/);
@@ -331,6 +340,7 @@ test("compact group accents keep readable group colors and lighten dark colors f
   layout(container, { ...opts, colored: false });
   for (const row of [first, split, pane]) {
     assert.equal(accent(row), undefined);
+    assert.equal(compactLine(row), undefined);
   }
 });
 
