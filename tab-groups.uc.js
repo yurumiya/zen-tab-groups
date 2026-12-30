@@ -444,7 +444,7 @@
         inset-inline-start: var(--zsg-accent-start, 1px);
         inline-size: 4px;
         border-radius: 2px;
-        background: var(--ctp-accent-ink, AccentColor);
+        background: var(--zsg-active-accent, var(--ctp-accent-ink, AccentColor));
         z-index: var(--zsg-accent-layer, -1);
         pointer-events: none;
       }
@@ -697,7 +697,7 @@
   // Text colors for a section that keep it readable on its backgrounds.
   // The sidebar's own color isn't readable from CSS (themes use gradients),
   // so it's taken as near-black or near-white, the opposite of its text.
-  function sectionInk(color, text, opts, sidebarStyle) {
+  function sectionInk(color, text, opts, sidebarStyle, selectedFill) {
     const dark = luminance(text) > 0.3;
     const base = dark ? [32, 32, 36] : [245, 245, 247];
     const [hPct, tPct] = strengthPcts(opts.strength);
@@ -712,6 +712,12 @@
 
     // Whole-group cards share one tint; other compact buttons add a 16% overlay.
     const wholeGroup = bg === "group";
+    let activeAccent = null;
+    if (opts.groupLine && color) {
+      const card = wholeGroup ? mixRgb(tint, base, tabPct / 100) : base;
+      const darker = tint.map(channel => Math.round(channel * 0.8));
+      activeAccent = readableOn(darker, parseColor(selectedFill, card), 3) ?? `rgb(${darker.join(", ")})`;
+    }
     const headerTint = wholeGroup && !color ? parseColor(sidebarStyle.color, base)
       : !color && header ? parseColor(header) : tint;
     const buttonTint = !color && label ? parseColor(label) : headerTint;
@@ -723,6 +729,7 @@
       header,
       label,
       tabs: opts.readable && tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
+      activeAccent,
       indicator: compactInk(compactHeader(headerPct)),
       indicatorHover: compactInk(headerPct ? compactHeader(headerPct + 8) : surface("--zsg-hover-bg")),
       indicatorDrag: compactInk(surface("--zsg-drag-surface")),
@@ -1426,12 +1433,9 @@
   // A tab whose page is loaded (not unloaded, and not waiting to load).
   const isLoaded = tab => !tab.hasAttribute("pending");
 
-  function setColor(el, color) {
-    if (color) {
-      el.style.setProperty("--zsg-color", color);
-    } else {
-      el.style.removeProperty("--zsg-color");
-    }
+  function setColor(el, color, activeAccent) {
+    el.style.setProperty("--zsg-color", color ?? "");
+    el.style.setProperty("--zsg-active-accent", activeAccent ?? "");
   }
 
   // A section's color: its own (picked or from its icon), the one color
@@ -1502,7 +1506,7 @@
     for (const name of ["zsg-group", "zsg-collapsed", "zsg-first", "zsg-last", "zsg-card-last"]) {
       tab.removeAttribute(name);
     }
-    tab.style.removeProperty("--zsg-color");
+    setColor(tab, null);
     setInk(tab, "zsg-fg", "--zsg-fg", null);
   }
 
@@ -1568,7 +1572,7 @@
   const anchors = new Map();
 
   // Lays out one space's tabs. Returns the tabs it put in a section.
-  function layoutSection(container, sections, opts) {
+  function layoutSection(container, sections, opts, selectedFill = "") {
     const spaceId = container.getAttribute("zen-workspace-id");
     const content = [...container.children].filter(isContent);
     if (opts.autoGroup) {
@@ -1657,7 +1661,7 @@
     const lookFor = si => {
       if (!looks.has(si)) {
         const color = colorFor(sections[si], opts);
-        looks.set(si, { color, ink: sectionInk(color, text, opts, sidebarStyle) });
+        looks.set(si, { color, ink: sectionInk(color, text, opts, sidebarStyle, selectedFill) });
       }
       return looks.get(si);
     };
@@ -1669,14 +1673,14 @@
       if (split) {
         el.setAttribute("zsg-split", label);
         el.toggleAttribute("zsg-collapsed", collapsed);
-        setColor(el, look.color);
+        setColor(el, look.color, look.ink.activeAccent);
       }
       tabs.forEach((tab, j) => {
         tab.setAttribute("zsg-group", label);
         tab.toggleAttribute("zsg-collapsed", collapsed && !split);
         tab.toggleAttribute("zsg-first", j === 0 && grouped[i - 1]?.si !== si);
         tab.toggleAttribute("zsg-last", j === tabs.length - 1 && grouped[i + 1]?.si !== si);
-        setColor(tab, look.color);
+        setColor(tab, look.color, look.ink.activeAccent);
         setInk(tab, "zsg-fg", "--zsg-fg", look.ink?.tabs);
       });
     });
@@ -1903,10 +1907,12 @@
         position: choice(PREF_POSITION, "top", ["top", "mixed", "in-place"]),
       };
       applyLook(opts);
+      const selectedBackground = opts.groupLine && opts.colored && gBrowser.selectedTab?.querySelector(".tab-background");
+      const selectedFill = selectedBackground ? getComputedStyle(selectedBackground).backgroundColor : "";
       knownSpaces = new Set(getSpaces().map(s => s.id));
       const grouped = new Set();
       for (const container of document.querySelectorAll(".zen-workspace-normal-tabs-section")) {
-        layoutSection(container, sections, opts).forEach(tab => grouped.add(tab));
+        layoutSection(container, sections, opts, selectedFill).forEach(tab => grouped.add(tab));
       }
       // Tabs that left a space's list (pinned or put in a folder) keep
       // nothing of their section, so a folded one isn't hidden.

@@ -42,7 +42,9 @@ function element(localName) {
   return node;
 }
 
-function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = new Map(), fetch, otherTabs = [] } = {}) {
+function setup(getFaviconForPage = async () => null, now = Date.now, {
+  prefs = new Map(), fetch, otherTabs = [], sidebarText = "rgb(0, 0, 0)",
+} = {}) {
   class TestImage {
     set src(_value) {
       this.naturalWidth = this.naturalHeight = 16;
@@ -78,7 +80,7 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
         : element(tag),
       createXULElement: element,
     },
-    getComputedStyle: () => ({ color: "rgb(0, 0, 0)", getPropertyValue: () => "" }),
+    getComputedStyle: () => ({ color: sidebarText, getPropertyValue: () => "" }),
     Services: {
       wm: { getEnumerator: () => [{ gBrowser: { tabs: otherTabs } }] },
       io: { newURI: spec => ({ spec, host: new URL(spec).hostname, pathQueryRef: new URL(spec).pathname }) },
@@ -107,8 +109,8 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
     newlyEligibleSites,
     removedTabs,
     setCustomIcon(icon) { section.customIcon = icon; },
-    layout(container, options = {}) {
-      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top", ...options });
+    layout(container, options = {}, selectedFill) {
+      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top", ...options }, selectedFill);
     },
     update(count, folded, sites = section.sites, ...faviconTabs) {
       const tabs = Array.from({ length: count }, () => element("tab"));
@@ -290,6 +292,46 @@ test("compact group card ends at the last visible row, including a selected spli
   layout(container, opts);
   assert.equal(first.hasAttribute("zsg-card-last"), false);
   assert.equal(split.hasAttribute("zsg-card-last"), true);
+});
+
+test("compact group accents darken bright colors and lighten dark colors for contrast", () => {
+  const { layout } = setup(undefined, undefined, { sidebarText: "rgb(230, 230, 240)" });
+  const container = element("vbox");
+  const first = element("tab");
+  first.linkedBrowser = { currentURI: { host: "reddit.com", pathQueryRef: "/" } };
+  const split = element("tab-split-view-wrapper");
+  const pane = element("tab");
+  pane.linkedBrowser = first.linkedBrowser;
+  split.append(pane);
+  container.append(first, split);
+  for (const row of [first, split, pane]) {
+    row.style = new Map();
+    row.style.setProperty = (name, value) => value ? row.style.set(name, value) : row.style.delete(name);
+    row.style.removeProperty = name => row.style.delete(name);
+  }
+  const accent = row => row.style.get("--zsg-active-accent");
+  const opts = {
+    colorMode: "single", colored: true, singleColor: "#ffaa55",
+    background: "group", strength: 10, groupLine: true, collapsed: new Set(),
+  };
+  layout(container, opts);
+  for (const row of [first, split, pane]) {
+    assert.equal(row.style.get("--zsg-color"), "#ffaa55");
+    assert.equal(accent(row), "rgb(204, 136, 68)");
+  }
+  layout(container, { ...opts, strength: 60 }, "rgb(49, 50, 68)");
+  for (const row of [first, split, pane]) {
+    assert.equal(accent(row), "rgb(204, 136, 68)");
+  }
+  layout(container, { ...opts, singleColor: "#102030" });
+  const lighter = accent(first);
+  assert.match(lighter, /^#[0-9a-f]{6}$/);
+  assert.ok(parseInt(lighter.slice(1, 3), 16) > 0x10);
+  assert.equal(accent(split), lighter);
+  layout(container, { ...opts, colored: false });
+  for (const row of [first, split, pane]) {
+    assert.equal(accent(row), undefined);
+  }
 });
 
 test("a single-domain group uses the committed page's saved favicon; a multi-domain group keeps its initial", async () => {
