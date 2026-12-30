@@ -259,6 +259,39 @@ test("a folded group counts all live split-view tabs, even the selected or non-m
   assert.equal(header.querySelector(".zsg-compact").getAttribute("data-count"), "2");
 });
 
+test("compact group card ends at the last visible row, including a selected split view", () => {
+  const { layout } = setup();
+  const container = element("vbox");
+  const first = element("tab");
+  first.linkedBrowser = { currentURI: { host: "reddit.com", pathQueryRef: "/" } };
+  const split = element("tab-split-view-wrapper");
+  const splitTab = element("tab");
+  splitTab.linkedBrowser = { currentURI: { host: "reddit.com", pathQueryRef: "/" } };
+  split.append(splitTab);
+  container.append(first, split);
+
+  const opts = { background: "group", collapsed: new Set() };
+  layout(container, opts);
+  const header = container.querySelector(".zsg-header");
+  assert.equal(header.hasAttribute("zsg-card-members"), true);
+  assert.equal(split.hasAttribute("zsg-card-last"), true);
+
+  opts.collapsed.add("Social");
+  layout(container, opts);
+  assert.equal(header.hasAttribute("zsg-card-members"), false);
+  assert.equal(split.hasAttribute("zsg-card-last"), false);
+
+  first.setAttribute("selected", "");
+  layout(container, opts);
+  assert.equal(header.hasAttribute("zsg-card-members"), true);
+  assert.equal(first.hasAttribute("zsg-card-last"), true);
+
+  splitTab.setAttribute("multiselected", "");
+  layout(container, opts);
+  assert.equal(first.hasAttribute("zsg-card-last"), false);
+  assert.equal(split.hasAttribute("zsg-card-last"), true);
+});
+
 test("a single-domain group uses the committed page's saved favicon; a multi-domain group keeps its initial", async () => {
   const saved = "data:image/png;base64,page";
   const { header, update } = setup(async uri =>
