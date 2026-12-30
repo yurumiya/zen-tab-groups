@@ -74,12 +74,12 @@ Appearance:
 - **Background strength:** a slider from 4% to 60% color (10% by default).
 - **Keep text readable:** on by default. Text turns lighter or darker when it would be hard to read on a color.
 - **Indent tabs:** shifts each section's tabs to the right, like the tabs in a folder.
-- **Line along tabs:** a line in the section's color down the side of its tabs.
-- **Line in headers:** the line from a section's name to the edge of the sidebar; on by default.
-- **Collapse arrow:** right of the name (default), left of it, or hidden. Clicking a header folds its tabs either way.
-- **Tab count:** next to the name when a section is folded (default), always, or never.
+- **Line along tabs:** a line in the section's color down the side of its tabs. In the icon-only sidebar, favicons stay centered.
+- **Line in headers:** the line from a section's name to the edge of the sidebar; on by default. In the icon-only sidebar, a short line fills the indicator slot when neither a count nor a chevron is shown.
+- **Collapse arrow:** right of the name (default), left of it, or hidden. In the icon-only sidebar, the arrow sits beside the icon and points down when open or sideways when folded. Clicking a header toggles the section either way.
+- **Tab count:** when a section is folded (default), always, or never. In the icon-only sidebar, a visible count takes the chevron's place.
 - **Divider below sections:** a thin line between your sections and your other tabs.
-- **Zen's Clear button:** at the top as usual (default), on the divider below your sections, or both. On the divider it closes only the tabs below it, the ones not in a section, and keeps the tab you're on like Zen's does. It still shows when the divider line is off.
+- **Zen's Clear button:** at the top as usual (default), on the divider below your sections, or both. On the divider it clears ungrouped tabs and keeps the current tab when clearing several. In the icon-only sidebar, the divider control is a trash icon. The control works with the divider line off; the top button stays available when there is no divider control.
 
 Behavior:
 
