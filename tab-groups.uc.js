@@ -697,7 +697,7 @@
   // Text colors for a section that keep it readable on its backgrounds.
   // The sidebar's own color isn't readable from CSS (themes use gradients),
   // so it's taken as near-black or near-white, the opposite of its text.
-  function sectionInk(color, text, opts, sidebarStyle) {
+  function sectionInk(color, text, opts, sidebarStyle, selectedFill) {
     const dark = luminance(text) > 0.3;
     const base = dark ? [32, 32, 36] : [245, 245, 247];
     const [hPct, tPct] = strengthPcts(opts.strength);
@@ -716,7 +716,7 @@
     if (opts.groupLine && color) {
       const card = wholeGroup ? mixRgb(tint, base, tabPct / 100) : base;
       const darker = tint.map(channel => Math.round(channel * 0.8));
-      activeAccent = readableOn(darker, card, 3) ?? `rgb(${darker.join(", ")})`;
+      activeAccent = readableOn(darker, parseColor(selectedFill, card), 3) ?? `rgb(${darker.join(", ")})`;
     }
     const headerTint = wholeGroup && !color ? parseColor(sidebarStyle.color, base)
       : !color && header ? parseColor(header) : tint;
@@ -1572,7 +1572,7 @@
   const anchors = new Map();
 
   // Lays out one space's tabs. Returns the tabs it put in a section.
-  function layoutSection(container, sections, opts) {
+  function layoutSection(container, sections, opts, selectedFill = "") {
     const spaceId = container.getAttribute("zen-workspace-id");
     const content = [...container.children].filter(isContent);
     if (opts.autoGroup) {
@@ -1661,7 +1661,7 @@
     const lookFor = si => {
       if (!looks.has(si)) {
         const color = colorFor(sections[si], opts);
-        looks.set(si, { color, ink: sectionInk(color, text, opts, sidebarStyle) });
+        looks.set(si, { color, ink: sectionInk(color, text, opts, sidebarStyle, selectedFill) });
       }
       return looks.get(si);
     };
@@ -1907,10 +1907,12 @@
         position: choice(PREF_POSITION, "top", ["top", "mixed", "in-place"]),
       };
       applyLook(opts);
+      const selectedBackground = opts.groupLine && opts.colored && gBrowser.selectedTab?.querySelector(".tab-background");
+      const selectedFill = selectedBackground ? getComputedStyle(selectedBackground).backgroundColor : "";
       knownSpaces = new Set(getSpaces().map(s => s.id));
       const grouped = new Set();
       for (const container of document.querySelectorAll(".zen-workspace-normal-tabs-section")) {
-        layoutSection(container, sections, opts).forEach(tab => grouped.add(tab));
+        layoutSection(container, sections, opts, selectedFill).forEach(tab => grouped.add(tab));
       }
       // Tabs that left a space's list (pinned or put in a folder) keep
       // nothing of their section, so a folded one isn't hidden.

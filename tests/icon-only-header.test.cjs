@@ -109,8 +109,8 @@ function setup(getFaviconForPage = async () => null, now = Date.now, {
     newlyEligibleSites,
     removedTabs,
     setCustomIcon(icon) { section.customIcon = icon; },
-    layout(container, options = {}) {
-      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top", ...options });
+    layout(container, options = {}, selectedFill) {
+      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top", ...options }, selectedFill);
     },
     update(count, folded, sites = section.sites, ...faviconTabs) {
       const tabs = Array.from({ length: count }, () => element("tab"));
@@ -317,6 +317,10 @@ test("compact group accents darken bright colors and lighten dark colors for con
   layout(container, opts);
   for (const row of [first, split, pane]) {
     assert.equal(row.style.get("--zsg-color"), "#ffaa55");
+    assert.equal(accent(row), "rgb(204, 136, 68)");
+  }
+  layout(container, { ...opts, strength: 60 }, "rgb(49, 50, 68)");
+  for (const row of [first, split, pane]) {
     assert.equal(accent(row), "rgb(204, 136, 68)");
   }
   layout(container, { ...opts, singleColor: "#102030" });
