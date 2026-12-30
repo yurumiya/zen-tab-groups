@@ -95,7 +95,7 @@
       font-weight: 600;
       cursor: default;
     }
-    .zsg-header:hover { background: var(--tab-hover-background-color, rgba(128, 128, 128, 0.12)); }
+    .zsg-header:hover { background: var(--zsg-hover-bg, rgba(128, 128, 128, 0.12)); }
     .zsg-compact { display: none; }
     /* Drawn as a mask in the text's color (as an image it came out black). */
     .zsg-chevron {
@@ -218,6 +218,21 @@
     }
     /* Readable text on tinted tabs (not the selected one: Zen's own look). */
     tab[zsg-fg]:not([visuallyselected], [multiselected]) :is(.tab-label, .tab-close-button) { color: var(--zsg-fg) !important; }
+    /* Resolve Zen's theme colors to sRGB for the indicator contrast calculation. */
+    @property --zsg-hover-bg {
+      syntax: "<color>";
+      inherits: true;
+      initial-value: transparent;
+    }
+    @property --zsg-drag-surface {
+      syntax: "<color>";
+      inherits: true;
+      initial-value: transparent;
+    }
+    .zen-workspace-normal-tabs-section {
+      --zsg-hover-bg: color-mix(in srgb, var(--tab-hover-background-color, rgba(128, 128, 128, 0.12)), transparent 0%);
+      --zsg-drag-surface: color-mix(in srgb, var(--zsg-drag-bg), transparent 0%);
+    }
     :root { --zsg-neutral: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.25)); }
 
     :root:not([zen-sidebar-expanded="true"]) {
@@ -264,6 +279,9 @@
       }
       .zsg-header:hover .zsg-compact::after {
         color: var(--zsg-indicator-hover, var(--zsg-indicator-default));
+      }
+      .zsg-header[zsg-dragged] .zsg-compact::after {
+        color: var(--zsg-indicator-drag, var(--zsg-indicator-default));
       }
       .zsg-header:not([zsg-closed], [zsg-empty], [zsg-chevron-hidden]) .zsg-compact::after {
         content: "";
@@ -470,12 +488,15 @@
   /* ---------- readable text ---------- */
 
   // "#rrggbb", "rgb(a)(…)" or "color(srgb r g b / a)" -> [r, g, b], 0-255.
-  function parseColor(value) {
+  function parseColor(value, backdrop) {
     if (/^#[0-9a-f]{6}$/i.test(value)) {
       return [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
     }
-    const nums = (value.match(/[\d.]+/g) ?? []).map(Number).slice(0, 3);
-    return value.startsWith("color(") ? nums.map(v => v * 255) : nums;
+    const nums = (value.match(/-?[\d.]+/g) ?? []).map(Number);
+    const rgb = nums.slice(0, 3);
+    const channels = value.startsWith("color(") ? rgb.map(v => v * 255) : rgb;
+    if (!backdrop) return channels;
+    return channels.length === 3 ? mixRgb(channels, backdrop, nums[3] ?? 1) : backdrop;
   }
   const mixRgb = (a, b, share) => a.map((v, i) => v * share + b[i] * (1 - share));
   function luminance(rgb) {
@@ -506,7 +527,7 @@
   // Text colors for a section that keep it readable on its backgrounds.
   // The sidebar's own color isn't readable from CSS (themes use gradients),
   // so it's taken as near-black or near-white, the opposite of its text.
-  function sectionInk(color, text, opts) {
+  function sectionInk(color, text, opts, sidebarStyle) {
     const dark = luminance(text) > 0.3;
     const base = dark ? [32, 32, 36] : [245, 245, 247];
     const [hPct, tPct] = strengthPcts(opts.strength);
@@ -524,14 +545,16 @@
     const headerTint = !color && header ? parseColor(header) : tint;
     const buttonTint = !color && label ? parseColor(label) : headerTint;
     const neutral = dark ? [193, 187, 201] : [98, 93, 107];
-    const compactInk = pct =>
-      readableOn(neutral, mixRgb(buttonTint, mixRgb(headerTint, base, pct / 100), 0.16), 4.55);
+    const compactInk = backdrop => readableOn(neutral, mixRgb(buttonTint, backdrop, 0.16), 4.55);
+    const compactHeader = pct => mixRgb(headerTint, base, pct / 100);
+    const surface = name => parseColor(sidebarStyle.getPropertyValue(name), base);
     return {
       header,
       label,
       tabs: opts.readable && tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
-      indicator: compactInk(compactHeaderPct),
-      indicatorHover: compactInk(compactHeaderPct ? compactHeaderPct + 8 : 0),
+      indicator: compactInk(compactHeader(compactHeaderPct)),
+      indicatorHover: compactInk(compactHeaderPct ? compactHeader(compactHeaderPct + 8) : surface("--zsg-hover-bg")),
+      indicatorDrag: compactInk(surface("--zsg-drag-surface")),
     };
   }
 
@@ -1284,6 +1307,7 @@
     setInk(header, "zsg-label", "--zsg-label", look.ink?.label);
     header.style.setProperty("--zsg-indicator", look.ink?.indicator ?? "");
     header.style.setProperty("--zsg-indicator-hover", look.ink?.indicatorHover ?? "");
+    header.style.setProperty("--zsg-indicator-drag", look.ink?.indicatorDrag ?? "");
   }
 
   function ungroup(tab) {
@@ -1434,12 +1458,13 @@
       }
     }
     // Each section's color, and text colors that read on its backgrounds.
-    const text = parseColor(getComputedStyle(container).color);
+    const sidebarStyle = getComputedStyle(container);
+    const text = parseColor(sidebarStyle.color);
     const looks = new Map();
     const lookFor = si => {
       if (!looks.has(si)) {
         const color = colorFor(sections[si], opts);
-        looks.set(si, { color, ink: sectionInk(color, text, opts) });
+        looks.set(si, { color, ink: sectionInk(color, text, opts, sidebarStyle) });
       }
       return looks.get(si);
     };

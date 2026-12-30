@@ -10,7 +10,7 @@ Match the refined mockup: group icons sit along one left edge to distinguish gro
 | Folded | Same icon at the same position | Muted full tab count, without a pill |
 | Empty or indicator hidden by its setting | Same icon at the same position | Empty |
 
-The chevron and count share a theme-aware neutral color that adjusts for strong header tints, including hover. The group’s tinted background and icon treatment stay in place. The existing controls decide when an indicator appears; expanded-sidebar styling, normal tabs, folding, and keyboard behavior are unchanged.
+The chevron and count share a theme-aware neutral color that adjusts for header tints, hover, and dragging. The group’s tinted background and icon treatment stay in place. The existing controls decide when an indicator appears; expanded-sidebar styling, normal tabs, folding, and keyboard behavior are unchanged.
 
 ## Implementation and verification
 
