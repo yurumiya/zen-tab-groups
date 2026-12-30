@@ -6,6 +6,10 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+### Changed
+
+- Active accents on the icon-only group line use a contrasting shade of the section's color.
+
 ## [1.8.4] - 2026-12-30
 
 ### Added

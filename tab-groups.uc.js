@@ -444,7 +444,7 @@
         inset-inline-start: var(--zsg-accent-start, 1px);
         inline-size: 4px;
         border-radius: 2px;
-        background: var(--ctp-accent-ink, AccentColor);
+        background: var(--zsg-active-accent, var(--ctp-accent-ink, AccentColor));
         z-index: var(--zsg-accent-layer, -1);
         pointer-events: none;
       }
@@ -712,6 +712,12 @@
 
     // Whole-group cards share one tint; other compact buttons add a 16% overlay.
     const wholeGroup = bg === "group";
+    let activeAccent = null;
+    if (opts.groupLine && color) {
+      const card = wholeGroup ? mixRgb(tint, base, tabPct / 100) : base;
+      const darker = tint.map(channel => Math.round(channel * 0.8));
+      activeAccent = readableOn(darker, card, 3) ?? `rgb(${darker.join(", ")})`;
+    }
     const headerTint = wholeGroup && !color ? parseColor(sidebarStyle.color, base)
       : !color && header ? parseColor(header) : tint;
     const buttonTint = !color && label ? parseColor(label) : headerTint;
@@ -723,6 +729,7 @@
       header,
       label,
       tabs: opts.readable && tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
+      activeAccent,
       indicator: compactInk(compactHeader(headerPct)),
       indicatorHover: compactInk(headerPct ? compactHeader(headerPct + 8) : surface("--zsg-hover-bg")),
       indicatorDrag: compactInk(surface("--zsg-drag-surface")),
@@ -1426,12 +1433,9 @@
   // A tab whose page is loaded (not unloaded, and not waiting to load).
   const isLoaded = tab => !tab.hasAttribute("pending");
 
-  function setColor(el, color) {
-    if (color) {
-      el.style.setProperty("--zsg-color", color);
-    } else {
-      el.style.removeProperty("--zsg-color");
-    }
+  function setColor(el, color, activeAccent) {
+    el.style.setProperty("--zsg-color", color ?? "");
+    el.style.setProperty("--zsg-active-accent", activeAccent ?? "");
   }
 
   // A section's color: its own (picked or from its icon), the one color
@@ -1502,7 +1506,7 @@
     for (const name of ["zsg-group", "zsg-collapsed", "zsg-first", "zsg-last", "zsg-card-last"]) {
       tab.removeAttribute(name);
     }
-    tab.style.removeProperty("--zsg-color");
+    setColor(tab, null);
     setInk(tab, "zsg-fg", "--zsg-fg", null);
   }
 
@@ -1669,14 +1673,14 @@
       if (split) {
         el.setAttribute("zsg-split", label);
         el.toggleAttribute("zsg-collapsed", collapsed);
-        setColor(el, look.color);
+        setColor(el, look.color, look.ink.activeAccent);
       }
       tabs.forEach((tab, j) => {
         tab.setAttribute("zsg-group", label);
         tab.toggleAttribute("zsg-collapsed", collapsed && !split);
         tab.toggleAttribute("zsg-first", j === 0 && grouped[i - 1]?.si !== si);
         tab.toggleAttribute("zsg-last", j === tabs.length - 1 && grouped[i + 1]?.si !== si);
-        setColor(tab, look.color);
+        setColor(tab, look.color, look.ink.activeAccent);
         setInk(tab, "zsg-fg", "--zsg-fg", look.ink?.tabs);
       });
     });
