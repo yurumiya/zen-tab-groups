@@ -54,6 +54,8 @@ Out of the box you get sections for **YouTube, Reddit, Wikipedia and X**.
 - **Website:** one site with its own section, like YouTube. It's named and colored from the site's icon automatically.
 - **Collection:** several sites under a name and color you choose.
 
+To set an exact section color, open its color picker in settings and enter a six-digit hex code (for example, `#E85B76`) beside **Any color**. Press Enter or leave the field to apply it.
+
 A website can only be in one section. The most specific address wins, so `music.youtube.com` can have its own section next to `youtube.com`.
 
 A site can also be part of a website: type `github.com/zen-browser` and that section gets every page under it (`github.com/zen-browser/desktop/issues` too), while the rest of GitHub stays where it is. Add `github.com/you/app1` and `github.com/you/app2` as separate sections to give each repo its own.

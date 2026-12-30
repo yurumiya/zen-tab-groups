@@ -458,7 +458,10 @@ function addIdea(idea) {
 // re-rendering the page.
 const popover = document.getElementById("color-popover");
 const hueSlider = document.getElementById("hue");
+const hexInput = document.getElementById("group-hex");
+const hexSwatch = document.getElementById("group-hex-swatch");
 let popoverSection = null;
+let hueFrame = null;
 
 popover.querySelector(".palette").append(
   ...PALETTE.map(color => h("button", { type: "button", "data-color": color, style: { "--swatch": color }, title: color }))
@@ -560,6 +563,12 @@ function markSelected() {
   }
 }
 
+function syncHexColor(color) {
+  hexInput.value = hexInput.defaultValue = color?.toUpperCase() ?? "";
+  hexSwatch.style.setProperty("--swatch", color ?? "");
+  hexSwatch.classList.toggle("auto-swatch", !color);
+}
+
 function openPopover(section, button) {
   closePopover();
   closeSpacesPopover();
@@ -570,23 +579,33 @@ function openPopover(section, button) {
   if (popover.getBoundingClientRect().bottom > window.innerHeight - 8) {
     popover.classList.add("above");
   }
-  hueSlider.value = hexToHue(section.color ?? autoColor(section) ?? "#6f7dff");
+  const color = section.color ?? autoColor(section);
+  syncHexColor(color);
+  hueSlider.value = hexToHue(color ?? "#6f7dff");
   markSelected();
 }
 
 function closePopover() {
-  popover.hidden = true;
+  if (hueFrame !== null) {
+    setColor(hueToHex(Number(hueSlider.value)));
+  }
   popoverSection = null;
+  popover.hidden = true;
   document.body.append(popover);
 }
 
 let saveTimer = null;
 function setColor(color) {
+  if (hueFrame !== null) {
+    cancelAnimationFrame(hueFrame);
+    hueFrame = null;
+  }
   const section = popoverSection;
   if (!section) {
     return;
   }
   section.color = color;
+  syncHexColor(color ?? autoColor(section));
   const li = rowFor(section);
   if (li) {
     const shown = coloredHeaders() ? sectionColor(section) : null;
@@ -608,7 +627,28 @@ popover.addEventListener("click", e => {
   }
 });
 
-let hueFrame = null;
+function applyHex() {
+  if (!popoverSection) {
+    return;
+  }
+  const match = /^#?([0-9a-f]{6})$/i.exec(hexInput.value.trim());
+  if (hexInput.value === hexInput.defaultValue || !match) {
+    hexInput.value = hexInput.defaultValue;
+    return;
+  }
+  const color = `#${match[1].toLowerCase()}`;
+  hueSlider.value = hexToHue(color);
+  setColor(color);
+}
+
+hexInput.addEventListener("blur", applyHex);
+hexInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    applyHex();
+  }
+});
+
 hueSlider.addEventListener("input", () => {
   hueFrame ??= requestAnimationFrame(() => {
     hueFrame = null;
@@ -708,6 +748,9 @@ function closeSpacesPopover() {
 
 document.addEventListener("mousedown", e => {
   if (!popover.hidden && !popover.contains(e.target) && !e.target.closest(".color-button")) {
+    if (document.activeElement === hexInput) {
+      applyHex();
+    }
     closePopover();
   }
   if (!spacesPopover.hidden && !spacesPopover.contains(e.target) && !e.target.closest(".spaces-button")) {
