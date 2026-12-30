@@ -8,6 +8,10 @@ tells Sine an update is available.
 
 ### Changed
 
+- In the icon-only sidebar, mute the group line and header dash so the active tab's group-colored accent stands out.
+
+### Changed
+
 - Active accents on the icon-only group line use a contrasting shade of the section's color.
 
 ## [1.8.4] - 2026-12-30

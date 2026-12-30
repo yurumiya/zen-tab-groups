@@ -251,6 +251,12 @@
       & .toolbarbutton-icon { display: flex; opacity: 1; }
     }
     :root:not([zen-sidebar-expanded="true"]) {
+      --zsg-line-neutral: light-dark(#b8b8bf, #656570);
+      --zsg-line-base: light-dark(#f5f5f7, #181825);
+      :is(.zsg-header, tab[zsg-group], [zsg-split]) {
+        /* Both layers need the same opaque track color so focus cannot brighten it. */
+        --zsg-compact-line: color-mix(in srgb, var(--zsg-color) 44%, var(--zsg-line-base));
+      }
       .zsg-header > :not(.zsg-compact), .zsg-rest-clear { display: none !important; }
       .zsg-rest[zsg-clear] .zsg-rest-compact-clear {
         appearance: none;
@@ -344,7 +350,7 @@
         width: min(14px, 100%);
         height: 2px;
         border-radius: 1px;
-        background: var(--zsg-color, var(--zsg-neutral));
+        background: var(--zsg-compact-line, var(--zsg-line-neutral));
       }
     }
     .zen-workspace-normal-tabs-section {
@@ -392,15 +398,13 @@
     }
     :root[zsg-group-line]:not([zen-sidebar-expanded="true"]) {
       --zsg-line-width: 2px;
-      /* The row and its tab background can share a track without doubling its opacity. */
-      --zsg-line-neutral: light-dark(#b8b8bf, #656570);
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split])::after {
         content: "";
         position: absolute;
         inset-block: 0;
         inset-inline-start: calc(var(--zsg-row-edge) + 2px);
         inline-size: var(--zsg-line-width);
-        background: var(--zsg-color, var(--zsg-line-neutral));
+        background: var(--zsg-compact-line, var(--zsg-line-neutral));
         clip-path: var(--zsg-line-clip, none);
         pointer-events: none;
       }
@@ -427,7 +431,7 @@
           inset-block: 0;
           inset-inline-start: 2px;
           inline-size: var(--zsg-line-width);
-          background: var(--zsg-color, var(--zsg-line-neutral));
+          background: var(--zsg-compact-line, var(--zsg-line-neutral));
           clip-path: var(--zsg-line-clip, none);
           z-index: -1;
           pointer-events: none;
@@ -715,8 +719,7 @@
     let activeAccent = null;
     if (opts.groupLine && color) {
       const card = wholeGroup ? mixRgb(tint, base, tabPct / 100) : base;
-      const darker = tint.map(channel => Math.round(channel * 0.8));
-      activeAccent = readableOn(darker, parseColor(selectedFill, card), 3) ?? `rgb(${darker.join(", ")})`;
+      activeAccent = readableOn(tint, parseColor(selectedFill, card), 3) ?? color;
     }
     const headerTint = wholeGroup && !color ? parseColor(sidebarStyle.color, base)
       : !color && header ? parseColor(header) : tint;
