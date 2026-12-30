@@ -409,8 +409,10 @@
         /* Keep the native focus outline above the line where they overlap. */
         &::after { z-index: -1; }
       }
-      #tabbrowser-tabs[tablist-has-focus] .zen-workspace-normal-tabs-section >
-        tab[zsg-group].tablist-keyboard-focus:not([zen-glance-tab], [selected]) > .tab-stack > .tab-background {
+      #tabbrowser-tabs[tablist-has-focus] :is(
+        .zen-workspace-normal-tabs-section > tab[zsg-group].tablist-keyboard-focus:not([zen-glance-tab], [selected]),
+        .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split]:has(.tablist-keyboard-focus):not(:has(tab[selected])) > tab
+      ) > .tab-stack > .tab-background {
         position: relative;
         isolation: isolate;
         /* Paint over the tab fill but under its native outline. */
@@ -429,6 +431,8 @@
     :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
       .zen-workspace-normal-tabs-section > [zsg-card-last] {
         --zsg-line-end: var(--zsg-card-radius);
+        /* Only the bottom pane reaches the rounded end of a split row. */
+        & > tab:not(:last-of-type) { --zsg-line-end: 0px; }
       }
     }
 
