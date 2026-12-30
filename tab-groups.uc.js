@@ -391,52 +391,21 @@
       }
     }
     :root[zsg-group-line]:not([zen-sidebar-expanded="true"]) {
-      /* Match the reference Zenppuccin active-tab bar. */
-      --zsg-line-width: 3px;
-      .zen-workspace-normal-tabs-section > :is(
-        tab[zsg-group]:not([zen-glance-tab], [selected]),
-        [zsg-split]:not(:has(tab[selected]))
-      )::after {
+      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split])::after {
         content: "";
         position: absolute;
-        inset-block: 0 var(--zsg-line-end, 0px);
+        inset-block: 0;
         inset-inline-start: var(--zsg-row-edge);
-        inline-size: var(--zsg-line-width);
+        width: 2px;
+        border-radius: 1px;
         background: var(--zsg-color, var(--zsg-neutral));
         pointer-events: none;
       }
-      #tabbrowser-tabs[tablist-has-focus] .zen-workspace-normal-tabs-section > :is(
-        tab[zsg-group].tablist-keyboard-focus:not([zen-glance-tab]),
-        [zsg-split]:has(.tablist-keyboard-focus)
-      ) {
-        isolation: isolate;
-        /* Keep the native focus outline above the line where they overlap. */
-        &::after { z-index: -1; }
-      }
-      #tabbrowser-tabs[tablist-has-focus] :is(
-        .zen-workspace-normal-tabs-section > tab[zsg-group].tablist-keyboard-focus:not([zen-glance-tab], [selected]),
-        .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split]:has(.tablist-keyboard-focus):not(:has(tab[selected])) > tab
-      ) > .tab-stack > .tab-background {
-        position: relative;
-        isolation: isolate;
-        /* Paint over the tab fill but under its native outline. */
-        &::before {
-          content: "";
-          position: absolute;
-          inset-block: 0 var(--zsg-line-end, 0px);
-          inset-inline-start: 0;
-          inline-size: var(--zsg-line-width);
-          background: var(--zsg-color, var(--zsg-neutral));
-          z-index: -1;
-          pointer-events: none;
-        }
-      }
     }
     :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
-      .zen-workspace-normal-tabs-section > [zsg-card-last] {
-        --zsg-line-end: var(--zsg-card-radius);
-        /* Only the bottom pane reaches the rounded end of a split row. */
-        & > tab:not(:last-of-type) { --zsg-line-end: 0px; }
+      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
+        &::after { inset-inline-start: calc(var(--zsg-row-edge) + 3px); }
+        &[zsg-card-last]::after { inset-block-end: calc(var(--zsg-card-radius) / 2); }
       }
     }
 
