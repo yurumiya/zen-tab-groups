@@ -391,21 +391,73 @@
       }
     }
     :root[zsg-group-line]:not([zen-sidebar-expanded="true"]) {
+      --zsg-line-width: 2px;
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split])::after {
         content: "";
         position: absolute;
-        inset-block: 0;
-        inset-inline-start: var(--zsg-row-edge);
-        width: 2px;
-        border-radius: 1px;
+        inset-block: 0 var(--zsg-line-end, 0px);
+        inset-inline-start: calc(var(--zsg-row-edge) + 2px);
+        inline-size: var(--zsg-line-width);
         background: var(--zsg-color, var(--zsg-neutral));
         pointer-events: none;
       }
+      .zen-workspace-normal-tabs-section > :is(
+        tab[zsg-group]:not([zen-glance-tab]):is([selected], #tabbrowser-tabs[tablist-has-focus] .tablist-keyboard-focus),
+        tab-split-view-wrapper[zsg-split]:has(tab:is([selected], #tabbrowser-tabs[tablist-has-focus] .tablist-keyboard-focus))
+      ) {
+        isolation: isolate;
+        &::after { z-index: -1; }
+      }
+      :is(
+        .zen-workspace-normal-tabs-section > tab[zsg-group]:not([zen-glance-tab]):is(
+          [selected], #tabbrowser-tabs[tablist-has-focus] .tablist-keyboard-focus
+        ),
+        .zen-workspace-normal-tabs-section >
+          tab-split-view-wrapper[zsg-split]:has(tab:is([selected], #tabbrowser-tabs[tablist-has-focus] .tablist-keyboard-focus)) > tab
+      ) > .tab-stack > .tab-background {
+        position: relative;
+        isolation: isolate;
+        /* Fill the part of the track above the tab fill and below its outline. */
+        &::before {
+          content: "";
+          position: absolute;
+          inset-block: 0 var(--zsg-line-end, 0px);
+          inset-inline-start: 2px;
+          inline-size: var(--zsg-line-width);
+          background: var(--zsg-color, var(--zsg-neutral));
+          z-index: -1;
+          pointer-events: none;
+        }
+      }
+      :is(
+        .zen-workspace-normal-tabs-section > tab[zsg-group]:not([zen-glance-tab])[selected] > .tab-stack > .tab-background,
+        .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split] > tab[selected] > .tab-stack > .tab-background,
+        .zen-workspace-normal-tabs-section > tab-group[zsg-split]:has(tab[selected]) > .tab-group-container
+      )::after {
+        content: "";
+        position: absolute;
+        inset-block: var(--zsg-accent-top, 20%) var(--zsg-accent-bottom, 20%);
+        inset-inline-start: var(--zsg-accent-start, 1px);
+        inline-size: 4px;
+        border-radius: 2px;
+        background: var(--ctp-accent-ink, AccentColor);
+        z-index: var(--zsg-accent-layer, -1);
+        pointer-events: none;
+      }
+      /* Zen's split group can have a zero-width pane background in compact mode. */
+      .zen-workspace-normal-tabs-section > tab-group[zsg-split] {
+        anchor-scope: --zsg-active-pane;
+        --zsg-accent-start: calc(var(--zsg-row-edge) + 1px);
+        --zsg-accent-top: calc(anchor(--zsg-active-pane top) + anchor-size(--zsg-active-pane height) * 0.2);
+        --zsg-accent-bottom: calc(anchor(--zsg-active-pane bottom) + anchor-size(--zsg-active-pane height) * 0.2);
+        --zsg-accent-layer: 1;
+        tab[selected] > .tab-stack { anchor-name: --zsg-active-pane; }
+      }
     }
     :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
-      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
-        &::after { inset-inline-start: calc(var(--zsg-row-edge) + 3px); }
-        &[zsg-card-last]::after { inset-block-end: calc(var(--zsg-card-radius) / 2); }
+      .zen-workspace-normal-tabs-section > [zsg-card-last] {
+        --zsg-line-end: var(--zsg-card-radius);
+        & > tab:not(:last-of-type) { --zsg-line-end: 0px; }
       }
     }
 
@@ -2571,6 +2623,16 @@
     windowUtils.loadSheetUsingURIString(
       "data:text/css;charset=utf-8," + encodeURIComponent(CSS),
       windowUtils.AUTHOR_SHEET
+    );
+    // Zenppuccin sets its accent in a user stylesheet with !important.
+    windowUtils.loadSheetUsingURIString(
+      "data:text/css;charset=utf-8," + encodeURIComponent(`
+        :root[zsg-group-line]:not([zen-sidebar-expanded="true"])
+          tab[zsg-group]:not([zen-glance-tab])[visuallyselected] > .tab-stack > .tab-background {
+          background-image: none !important;
+        }
+      `),
+      windowUtils.USER_SHEET
     );
     setupMenus();
 

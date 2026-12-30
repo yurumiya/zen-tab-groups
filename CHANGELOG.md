@@ -6,6 +6,14 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.8.4] - 2026-12-30
+
+### Changed
+
+- In the icon-only sidebar, **Line along tabs** draws one continuous group
+  line with a thicker accent on the active tab. Turning the line off
+  restores the theme's active-tab styling.
+
 ## [1.8.3] - 2026-12-30
 
 ### Changed
