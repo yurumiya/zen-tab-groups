@@ -386,21 +386,24 @@
       }
     }
     :root[zsg-group-line]:not([zen-sidebar-expanded="true"]) {
-      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split])::after {
+      .zen-workspace-normal-tabs-section > :is(
+        tab[zsg-group]:not([zen-glance-tab], [selected]),
+        [zsg-split]:not(:has(tab[selected]))
+      )::after {
         content: "";
         position: absolute;
         inset-block: 0;
         inset-inline-start: var(--zsg-row-edge);
-        width: 2px;
-        border-radius: 1px;
+        /* Match the reference Zenppuccin active-tab bar. */
+        inline-size: 3px;
+        border-radius: 1.5px;
         background: var(--zsg-color, var(--zsg-neutral));
         pointer-events: none;
       }
     }
     :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
-        &::after { inset-inline-start: calc(var(--zsg-row-edge) + 3px); }
-        &[zsg-card-last]::after { inset-block-end: calc(var(--zsg-card-radius) / 2); }
+        &[zsg-card-last]::after { inset-block-end: var(--zsg-card-radius); }
       }
     }
 
