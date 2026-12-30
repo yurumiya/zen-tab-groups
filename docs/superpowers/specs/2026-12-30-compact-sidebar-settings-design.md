@@ -18,7 +18,7 @@ Empty headers show no indicator. Existing label, tooltip and keyboard behavior r
 
 ## Divider Clear
 
-When **Zen’s Clear button** is set to **On the divider** or **Both**, the compact divider uses an icon with a tooltip, accessible name and native button keyboard activation. It runs the existing ungrouped-tab Clear action; it is separate from folding or clearing a group. **On the divider** hides Zen’s top control only if the divider control exists. **Both** keeps the top control. **Top** never creates a divider button. A hidden divider line does not hide its button.
+When **Zen’s Clear button** is set to **On the divider** or **Both**, the compact divider uses an icon with a tooltip, accessible name and native button keyboard activation. It runs the existing ungrouped-tab Clear action; it is separate from folding or clearing a group. **On the divider** hides Zen’s top control only if the divider control exists. **Both** keeps the top control. **Top** never creates a divider button. A hidden divider line does not hide its button. In compact mode, reveal Zen’s top icon when it is available, respecting Zen’s own Clear toggle and separator visibility.
 
 ## Implementation and checks
 

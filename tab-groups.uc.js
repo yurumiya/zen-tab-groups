@@ -39,6 +39,7 @@
   // Zen's "Clear" (close unpinned tabs): above the tabs as usual, on the
   // divider below the sections (closing only the tabs below it), or both.
   const PREF_CLEAR_BUTTON = "zen.sitegroups.clear-button"; // "top" | "divider" | "both"
+  const PREF_ZEN_CLEAR = "zen.view.show-clear-tabs-button";
   // An outline on tabs opened in the background, until they're clicked or
   // for this many seconds. "0" is off, "click" is until clicked.
   const PREF_NEW_TAB = "zen.sitegroups.new-tab-outline";
@@ -240,6 +241,15 @@
     :root { --zsg-neutral: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.25)); }
 
     .zsg-rest-compact-clear { display: none; }
+    :root[zsg-top-clear]:not([zen-sidebar-expanded="true"], [zen-unsynced-window="true"])
+      zen-workspace:not([zsg-clear-moved]) .zen-workspace-close-unpinned-tabs-button {
+      display: flex;
+      pointer-events: auto;
+      padding-inline: 0;
+      background: none;
+      & .toolbarbutton-text { display: none; }
+      & .toolbarbutton-icon { display: flex; opacity: 1; }
+    }
     :root:not([zen-sidebar-expanded="true"]) {
       .zsg-header > :not(.zsg-compact), .zsg-rest-clear { display: none !important; }
       .zsg-rest[zsg-clear] .zsg-rest-compact-clear {
@@ -254,8 +264,8 @@
         background: transparent;
         color: inherit;
         cursor: pointer;
+        &:hover { background: var(--zsg-hover-bg); }
       }
-      .zsg-rest-compact-clear:hover { background: var(--zsg-hover-bg); }
       .zsg-rest-compact-clear::before {
         content: "";
         width: 16px;
@@ -1733,6 +1743,7 @@
     root.toggleAttribute("zsg-no-header-line", !opts.headerLine);
     root.toggleAttribute("zsg-indent", opts.indent);
     root.toggleAttribute("zsg-group-line", opts.groupLine);
+    root.toggleAttribute("zsg-top-clear", modEnabled && Services.prefs.getBoolPref(PREF_ZEN_CLEAR, true));
   }
 
   const choice = (pref, fallback, values) => {
@@ -2649,12 +2660,14 @@
     const modsObserver = { observe: refresh };
     const modPrefs = ["zen.mods.updated-value-observer", "zen.themes.disable-all"];
     Services.prefs.addObserver(PREF_BRANCH, prefObserver);
+    Services.prefs.addObserver(PREF_ZEN_CLEAR, prefObserver);
     modPrefs.forEach(p => Services.prefs.addObserver(p, modsObserver));
     window.addEventListener("unload", () => {
       iconSetupGeneration++;
       clearTimeout(iconSetupTimer);
       clearTimeout(iconRefresh);
       Services.prefs.removeObserver(PREF_BRANCH, prefObserver);
+      Services.prefs.removeObserver(PREF_ZEN_CLEAR, prefObserver);
       modPrefs.forEach(p => Services.prefs.removeObserver(p, modsObserver));
     });
 
