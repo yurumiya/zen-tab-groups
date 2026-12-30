@@ -392,13 +392,16 @@
     }
     :root[zsg-group-line]:not([zen-sidebar-expanded="true"]) {
       --zsg-line-width: 2px;
+      /* The row and its tab background can share a track without doubling its opacity. */
+      --zsg-line-neutral: light-dark(#b8b8bf, #656570);
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split])::after {
         content: "";
         position: absolute;
-        inset-block: 0 var(--zsg-line-end, 0px);
+        inset-block: 0;
         inset-inline-start: calc(var(--zsg-row-edge) + 2px);
         inline-size: var(--zsg-line-width);
-        background: var(--zsg-color, var(--zsg-neutral));
+        background: var(--zsg-color, var(--zsg-line-neutral));
+        clip-path: var(--zsg-line-clip, none);
         pointer-events: none;
       }
       .zen-workspace-normal-tabs-section > :is(
@@ -421,10 +424,11 @@
         &::before {
           content: "";
           position: absolute;
-          inset-block: 0 var(--zsg-line-end, 0px);
+          inset-block: 0;
           inset-inline-start: 2px;
           inline-size: var(--zsg-line-width);
-          background: var(--zsg-color, var(--zsg-neutral));
+          background: var(--zsg-color, var(--zsg-line-neutral));
+          clip-path: var(--zsg-line-clip, none);
           z-index: -1;
           pointer-events: none;
         }
@@ -456,8 +460,13 @@
     }
     :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
       .zen-workspace-normal-tabs-section > [zsg-card-last] {
-        --zsg-line-end: var(--zsg-card-radius);
-        & > tab:not(:last-of-type) { --zsg-line-end: 0px; }
+        /* Clip the narrow stripe against the card's full rounded end. */
+        --zsg-line-clip-far: calc(2px + var(--zsg-line-width) - var(--zsg-compact-width));
+        --zsg-line-clip: inset(0 var(--zsg-line-clip-far) 0 -2px round 0 0 var(--zsg-card-radius) var(--zsg-card-radius));
+        &:dir(rtl) {
+          --zsg-line-clip: inset(0 -2px 0 var(--zsg-line-clip-far) round 0 0 var(--zsg-card-radius) var(--zsg-card-radius));
+        }
+        & > tab:not(:last-of-type) { --zsg-line-clip: none; }
       }
     }
 

@@ -4,7 +4,7 @@ Replace the interrupted line in the icon-only sidebar with one continuous track.
 
 ## Appearance
 
-- Draw the 2 CSS px group line in the group color, starting 2 px inside the card's inline-start edge. Square joins keep adjacent rows seamless. End the line before the card's rounded bottom.
+- Draw the 2 CSS px group line in the group color, starting 2 px inside the card's inline-start edge. Square joins keep adjacent rows seamless. Clip the line to the card's rounded bottom so it remains visible below the accent even on the last active row. Without group colors, use a solid neutral line that stays the same color on keyboard focus.
 - Center the active segment on that same track: 4 px wide, starting 1 px inside the edge, spanning the middle 60% of the active tab background, with rounded ends. The accent covers the thin line where they meet; group color remains visible above and below it.
 - Use Zenppuccin's accent color when available. With stock Zen, use the system accent color.
 
