@@ -400,6 +400,14 @@
         background: var(--zsg-color, var(--zsg-neutral));
         pointer-events: none;
       }
+      #tabbrowser-tabs[tablist-has-focus] .zen-workspace-normal-tabs-section > :is(
+        tab[zsg-group].tablist-keyboard-focus:not([zen-glance-tab]),
+        [zsg-split]:has(.tablist-keyboard-focus)
+      ) {
+        isolation: isolate;
+        /* Keep the native focus outline above the line where they overlap. */
+        &::after { z-index: -1; }
+      }
     }
     :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
