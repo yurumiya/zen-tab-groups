@@ -351,6 +351,11 @@
       --zsg-compact-width: var(--tab-min-width, 48px);
       --zsg-card-radius: var(--border-radius-medium, 6px);
     }
+    :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
+      tab[zsg-group]:not([zen-glance-tab]) > .tab-stack > .tab-content > .tab-close-button {
+      inset-inline-start: auto;
+      inset-inline-end: -2px;
+    }
     :root:not([zen-sidebar-expanded="true"]):is([zsg-background="group"], [zsg-group-line]) {
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
         --zsg-row-edge: max(0px, (100% - var(--zsg-compact-width)) / 2);
