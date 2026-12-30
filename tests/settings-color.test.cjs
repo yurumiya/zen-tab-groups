@@ -49,6 +49,10 @@ function picker() {
   const button = { parentElement: element() };
   return {
     ...api, button, hex, hue, saves,
+    type(value) {
+      hex.value = value;
+      hex.dispatchEvent(new Event("input"));
+    },
     setAutomatic(color) { automatic = color; },
     paint() {
       const queued = [...frames.values()];
@@ -59,26 +63,26 @@ function picker() {
 }
 
 test("the per-group picker saves exact hex colors without applying invalid or stale edits", () => {
-  const { open, close, button, hex, hue, saves, paint } = picker();
+  const { open, close, button, hex, hue, saves, paint, type } = picker();
   const first = { color: null };
   open(first, button);
   hex.dispatchEvent(new Event("blur"));
   assert.equal(first.color, null);
 
-  hex.value = " E85B76 ";
+  type(" E85B76 ");
   hex.dispatchEvent(Object.assign(new Event("keydown"), { key: "Enter" }));
   hex.dispatchEvent(new Event("blur"));
   assert.equal(first.color, "#e85b76");
   assert.equal(saves.length, 1);
 
-  hex.value = "#e85";
+  type("#e85");
   hex.dispatchEvent(new Event("blur"));
   assert.equal(first.color, "#e85b76");
   assert.equal(hex.value, "#E85B76");
 
   hue.value = "90";
   hue.dispatchEvent(new Event("input"));
-  hex.value = "#0A0b0C";
+  type("#0A0b0C");
   hex.dispatchEvent(new Event("blur"));
   paint();
   assert.equal(first.color, "#0a0b0c");
@@ -93,12 +97,12 @@ test("the per-group picker saves exact hex colors without applying invalid or st
 });
 
 test("a queued slider update leaves the newer hex draft available to commit", () => {
-  const { open, button, hex, hue, paint } = picker();
+  const { open, button, hex, hue, paint, type } = picker();
   const section = { color: "#445566" };
   open(section, button);
   hue.value = "90";
   hue.dispatchEvent(new Event("input"));
-  hex.value = "#012345";
+  type("#012345");
   paint();
   assert.equal(hex.value, "#012345");
   hex.dispatchEvent(new Event("blur"));
@@ -106,7 +110,7 @@ test("a queued slider update leaves the newer hex draft available to commit", ()
 });
 
 test("an open automatic picker reflects late icon colors while preserving a draft", () => {
-  const { open, button, hex, hue, paint, setAutomatic, renderSoon } = picker();
+  const { open, button, hex, hue, paint, type, setAutomatic, renderSoon } = picker();
   const section = { color: null };
   setAutomatic(null);
   open(section, button);
@@ -115,11 +119,24 @@ test("an open automatic picker reflects late icon colors while preserving a draf
   paint();
   assert.equal(hex.value, "#123456");
   assert.equal(Number(hue.value), 210);
-  hex.value = "#012345";
+  type("#012345");
   setAutomatic("#ff0000");
   renderSoon();
   paint();
   assert.equal(hex.value, "#012345");
   hex.dispatchEvent(new Event("blur"));
   assert.equal(section.color, "#012345");
+});
+
+test("an explicit hex edit still saves when a late automatic color matches it", () => {
+  const { open, button, hex, paint, type, setAutomatic, renderSoon } = picker();
+  const section = { color: null };
+  setAutomatic(null);
+  open(section, button);
+  type("#123456");
+  setAutomatic("#123456");
+  renderSoon();
+  paint();
+  hex.dispatchEvent(Object.assign(new Event("keydown"), { key: "Enter" }));
+  assert.equal(section.color, "#123456");
 });

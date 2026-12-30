@@ -462,6 +462,7 @@ const hexInput = document.getElementById("group-hex");
 const hexSwatch = document.getElementById("group-hex-swatch");
 let popoverSection = null;
 let hueFrame = null;
+let hexEdited = false;
 
 popover.querySelector(".palette").append(
   ...PALETTE.map(color => h("button", { type: "button", "data-color": color, style: { "--swatch": color }, title: color }))
@@ -565,8 +566,9 @@ function markSelected() {
 
 function syncHexColor(color, preserveDraft = false) {
   const value = color?.toUpperCase() ?? "";
-  if (!preserveDraft || hexInput.value === hexInput.defaultValue) {
+  if (!preserveDraft || !hexEdited) {
     hexInput.value = value;
+    hexEdited = false;
   }
   hexInput.defaultValue = value;
   hexSwatch.style.setProperty("--swatch", color ?? "");
@@ -632,12 +634,13 @@ popover.addEventListener("click", e => {
 });
 
 function applyHex() {
-  if (!popoverSection) {
+  if (!popoverSection || !hexEdited) {
     return;
   }
   const match = /^#?([0-9a-f]{6})$/i.exec(hexInput.value.trim());
-  if (hexInput.value === hexInput.defaultValue || !match) {
+  if (!match) {
     hexInput.value = hexInput.defaultValue;
+    hexEdited = false;
     return;
   }
   const color = `#${match[1].toLowerCase()}`;
@@ -645,6 +648,7 @@ function applyHex() {
   setColor(color);
 }
 
+hexInput.addEventListener("input", () => { hexEdited = true; });
 hexInput.addEventListener("blur", applyHex);
 hexInput.addEventListener("keydown", e => {
   if (e.key === "Enter") {
