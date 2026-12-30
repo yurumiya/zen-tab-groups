@@ -95,7 +95,7 @@
       font-weight: 600;
       cursor: default;
     }
-    .zsg-header:hover { background: var(--tab-hover-background-color, rgba(128, 128, 128, 0.12)); }
+    .zsg-header:hover { background: var(--zsg-hover-bg, rgba(128, 128, 128, 0.12)); }
     .zsg-compact { display: none; }
     /* Drawn as a mask in the text's color (as an image it came out black). */
     .zsg-chevron {
@@ -218,6 +218,21 @@
     }
     /* Readable text on tinted tabs (not the selected one: Zen's own look). */
     tab[zsg-fg]:not([visuallyselected], [multiselected]) :is(.tab-label, .tab-close-button) { color: var(--zsg-fg) !important; }
+    /* Resolve Zen's theme colors to sRGB for the indicator contrast calculation. */
+    @property --zsg-hover-bg {
+      syntax: "<color>";
+      inherits: true;
+      initial-value: transparent;
+    }
+    @property --zsg-drag-surface {
+      syntax: "<color>";
+      inherits: true;
+      initial-value: transparent;
+    }
+    .zen-workspace-normal-tabs-section {
+      --zsg-hover-bg: color-mix(in srgb, var(--tab-hover-background-color, rgba(128, 128, 128, 0.12)), transparent 0%);
+      --zsg-drag-surface: color-mix(in srgb, var(--zsg-drag-bg), transparent 0%);
+    }
     :root { --zsg-neutral: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.25)); }
 
     :root:not([zen-sidebar-expanded="true"]) {
@@ -229,14 +244,15 @@
       }
       .zsg-compact {
         appearance: none;
-        display: flex;
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr);
         flex: 1;
         align-items: center;
-        justify-content: center;
-        gap: 3px;
+        justify-items: center;
+        column-gap: 3px;
         min-width: 0;
         min-height: var(--tab-min-height, 36px);
-        padding: 0 3px;
+        padding: 0 5px;
         border: 0;
         border-radius: inherit;
         background: color-mix(in srgb, var(--zsg-bg) 16%, transparent);
@@ -246,28 +262,41 @@
       }
       .zsg-compact:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
       .zsg-compact[aria-disabled="true"] { cursor: default; }
+      .zsg-compact::before, .zsg-compact-icon { grid-column: 1; }
       .zsg-compact:has(.zsg-compact-icon[hidden])::before { content: attr(data-initial); }
+      .zsg-compact::before { width: 100%; text-align: center; }
       .zsg-compact-icon {
         width: 16px;
         height: 16px;
         object-fit: contain;
         pointer-events: none;
       }
+      .zsg-compact::after {
+        --zsg-indicator-default: light-dark(#625d6b, #c1bbc9);
+        grid-column: 2;
+        grid-row: 1;
+        color: var(--zsg-indicator, var(--zsg-indicator-default));
+      }
+      .zsg-header:hover .zsg-compact::after {
+        color: var(--zsg-indicator-hover, var(--zsg-indicator-default));
+      }
+      .zsg-header[zsg-dragged] .zsg-compact::after {
+        color: var(--zsg-indicator-drag, var(--zsg-indicator-default));
+      }
       .zsg-header:not([zsg-closed], [zsg-empty], [zsg-chevron-hidden]) .zsg-compact::after {
-        content: "⌄";
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-right: 1.5px solid;
+        border-bottom: 1.5px solid;
+        transform: translateY(-1px) rotate(45deg);
       }
     }
     :root:not([zen-sidebar-expanded="true"], [zsg-tab-count="never"]) {
       .zsg-header[zsg-closed] .zsg-compact[data-count]::after {
         content: attr(data-count);
-        min-width: 14px;
-        padding: 0 3px;
-        border-radius: 8px;
-        background: light-dark(#ebe7ee, #26222d);
-        color: light-dark(#2b2330, #fff);
         font-size: 10px;
         line-height: 14px;
-        text-align: center;
       }
     }
 
@@ -459,12 +488,15 @@
   /* ---------- readable text ---------- */
 
   // "#rrggbb", "rgb(a)(…)" or "color(srgb r g b / a)" -> [r, g, b], 0-255.
-  function parseColor(value) {
+  function parseColor(value, backdrop) {
     if (/^#[0-9a-f]{6}$/i.test(value)) {
       return [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
     }
-    const nums = (value.match(/[\d.]+/g) ?? []).map(Number).slice(0, 3);
-    return value.startsWith("color(") ? nums.map(v => v * 255) : nums;
+    const nums = (value.match(/-?[\d.]+/g) ?? []).map(Number);
+    const rgb = nums.slice(0, 3);
+    const channels = value.startsWith("color(") ? rgb.map(v => v * 255) : rgb;
+    if (!backdrop) return channels;
+    return channels.length === 3 ? mixRgb(channels, backdrop, nums[3] ?? 1) : backdrop;
   }
   const mixRgb = (a, b, share) => a.map((v, i) => v * share + b[i] * (1 - share));
   function luminance(rgb) {
@@ -495,19 +527,34 @@
   // Text colors for a section that keep it readable on its backgrounds.
   // The sidebar's own color isn't readable from CSS (themes use gradients),
   // so it's taken as near-black or near-white, the opposite of its text.
-  function sectionInk(color, text, opts) {
-    const base = luminance(text) > 0.3 ? [32, 32, 36] : [245, 245, 247];
+  function sectionInk(color, text, opts, sidebarStyle) {
+    const dark = luminance(text) > 0.3;
+    const base = dark ? [32, 32, 36] : [245, 245, 247];
     const [hPct, tPct] = strengthPcts(opts.strength);
     const bg = opts.background;
     const headerPct = bg === "header" || bg === "both" ? hPct : bg === "group" ? tPct : 0;
     const tabPct = bg === "tabs" || bg === "both" || bg === "group" ? tPct : 0;
     const tint = color ? parseColor(color) : text;
     const headerBg = mixRgb(tint, base, headerPct / 100);
+    const header = opts.readable && headerPct ? readableOn(text, headerBg, 4.5) : null;
+    // Names are bold, so plain headers get the lighter bar for large text.
+    const label = opts.readable ? readableOn(tint, headerBg, headerPct ? 4.5 : 3) : null;
+
+    // Compact buttons add 16% tint over the header; the group block is expanded-only.
+    const compactHeaderPct = bg === "group" ? 0 : headerPct;
+    const headerTint = !color && header ? parseColor(header) : tint;
+    const buttonTint = !color && label ? parseColor(label) : headerTint;
+    const neutral = dark ? [193, 187, 201] : [98, 93, 107];
+    const compactInk = backdrop => readableOn(neutral, mixRgb(buttonTint, backdrop, 0.16), 4.55);
+    const compactHeader = pct => mixRgb(headerTint, base, pct / 100);
+    const surface = name => parseColor(sidebarStyle.getPropertyValue(name), base);
     return {
-      header: headerPct ? readableOn(text, headerBg, 4.5) : null,
-      // Names are bold, so plain headers get the lighter bar for large text.
-      label: readableOn(tint, headerBg, headerPct ? 4.5 : 3),
-      tabs: tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
+      header,
+      label,
+      tabs: opts.readable && tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
+      indicator: compactInk(compactHeader(compactHeaderPct)),
+      indicatorHover: compactInk(compactHeaderPct ? compactHeader(compactHeaderPct + 8) : surface("--zsg-hover-bg")),
+      indicatorDrag: compactInk(surface("--zsg-drag-surface")),
     };
   }
 
@@ -1258,6 +1305,9 @@
     setColor(header, look.color);
     setInk(header, "zsg-fg", "--zsg-fg", look.ink?.header);
     setInk(header, "zsg-label", "--zsg-label", look.ink?.label);
+    header.style.setProperty("--zsg-indicator", look.ink?.indicator ?? "");
+    header.style.setProperty("--zsg-indicator-hover", look.ink?.indicatorHover ?? "");
+    header.style.setProperty("--zsg-indicator-drag", look.ink?.indicatorDrag ?? "");
   }
 
   function ungroup(tab) {
@@ -1408,12 +1458,13 @@
       }
     }
     // Each section's color, and text colors that read on its backgrounds.
-    const text = parseColor(getComputedStyle(container).color);
+    const sidebarStyle = getComputedStyle(container);
+    const text = parseColor(sidebarStyle.color);
     const looks = new Map();
     const lookFor = si => {
       if (!looks.has(si)) {
         const color = colorFor(sections[si], opts);
-        looks.set(si, { color, ink: opts.readable ? sectionInk(color, text, opts) : null });
+        looks.set(si, { color, ink: sectionInk(color, text, opts, sidebarStyle) });
       }
       return looks.get(si);
     };
@@ -2418,6 +2469,7 @@
       tabContainer.addEventListener(type, schedule);
     }
     window.addEventListener("ZenWorkspacesUIUpdate", schedule);
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
 
     // New tabs get an outline until they're selected (tabs opened in front
     // are selected right away) or the time runs out.

@@ -68,7 +68,7 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
         : element(tag),
       createXULElement: element,
     },
-    getComputedStyle: () => ({ color: "rgb(0, 0, 0)" }),
+    getComputedStyle: () => ({ color: "rgb(0, 0, 0)", getPropertyValue: () => "" }),
     Services: {
       wm: { getEnumerator: () => [{ gBrowser: { tabs: otherTabs } }] },
       io: { newURI: spec => ({ spec, host: new URL(spec).hostname, pathQueryRef: new URL(spec).pathname }) },

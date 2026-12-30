@@ -6,6 +6,18 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-30
+
+### Changed
+
+- Icon-only section headers line up their icons on the left. A neutral
+  chevron or a plain tab count fills the same slot on the right.
+- Remove a custom icon with the × on its thumbnail in settings.
+
+### Fixed
+
+- Folded sections hide background tabs again in Zen 1.28.
+
 ## [1.7.1] - 2026-12-27
 
 ### Added
