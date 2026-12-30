@@ -458,7 +458,11 @@ function addIdea(idea) {
 // re-rendering the page.
 const popover = document.getElementById("color-popover");
 const hueSlider = document.getElementById("hue");
+const hexInput = document.getElementById("group-hex");
+const hexSwatch = document.getElementById("group-hex-swatch");
 let popoverSection = null;
+let hueFrame = null;
+let hexEdited = false;
 
 popover.querySelector(".palette").append(
   ...PALETTE.map(color => h("button", { type: "button", "data-color": color, style: { "--swatch": color }, title: color }))
@@ -560,6 +564,17 @@ function markSelected() {
   }
 }
 
+function syncHexColor(color, preserveDraft = false) {
+  const value = color?.toUpperCase() ?? "";
+  if (!preserveDraft || !hexEdited) {
+    hexInput.value = value;
+    hexEdited = false;
+  }
+  hexInput.defaultValue = value;
+  hexSwatch.style.setProperty("--swatch", color ?? "");
+  hexSwatch.classList.toggle("auto-swatch", !color);
+}
+
 function openPopover(section, button) {
   closePopover();
   closeSpacesPopover();
@@ -570,23 +585,33 @@ function openPopover(section, button) {
   if (popover.getBoundingClientRect().bottom > window.innerHeight - 8) {
     popover.classList.add("above");
   }
-  hueSlider.value = hexToHue(section.color ?? autoColor(section) ?? "#6f7dff");
+  const color = section.color ?? autoColor(section);
+  syncHexColor(color);
+  hueSlider.value = hexToHue(color ?? "#6f7dff");
   markSelected();
 }
 
 function closePopover() {
-  popover.hidden = true;
+  if (hueFrame !== null) {
+    setColor(hueToHex(Number(hueSlider.value)));
+  }
   popoverSection = null;
+  popover.hidden = true;
   document.body.append(popover);
 }
 
 let saveTimer = null;
-function setColor(color) {
+function setColor(color, preserveDraft = false) {
+  if (hueFrame !== null) {
+    cancelAnimationFrame(hueFrame);
+    hueFrame = null;
+  }
   const section = popoverSection;
   if (!section) {
     return;
   }
   section.color = color;
+  syncHexColor(color ?? autoColor(section), preserveDraft);
   const li = rowFor(section);
   if (li) {
     const shown = coloredHeaders() ? sectionColor(section) : null;
@@ -608,11 +633,34 @@ popover.addEventListener("click", e => {
   }
 });
 
-let hueFrame = null;
+function applyHex() {
+  if (!popoverSection || !hexEdited) {
+    return;
+  }
+  const match = /^#?([0-9a-f]{6})$/i.exec(hexInput.value.trim());
+  if (!match) {
+    hexInput.value = hexInput.defaultValue;
+    hexEdited = false;
+    return;
+  }
+  const color = `#${match[1].toLowerCase()}`;
+  hueSlider.value = hexToHue(color);
+  setColor(color);
+}
+
+hexInput.addEventListener("input", () => { hexEdited = true; });
+hexInput.addEventListener("blur", applyHex);
+hexInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    applyHex();
+  }
+});
+
 hueSlider.addEventListener("input", () => {
   hueFrame ??= requestAnimationFrame(() => {
     hueFrame = null;
-    setColor(hueToHex(Number(hueSlider.value)));
+    setColor(hueToHex(Number(hueSlider.value)), true);
   });
 });
 
@@ -708,6 +756,9 @@ function closeSpacesPopover() {
 
 document.addEventListener("mousedown", e => {
   if (!popover.hidden && !popover.contains(e.target) && !e.target.closest(".color-button")) {
+    if (document.activeElement === hexInput) {
+      applyHex();
+    }
     closePopover();
   }
   if (!spacesPopover.hidden && !spacesPopover.contains(e.target) && !e.target.closest(".spaces-button")) {
@@ -1182,6 +1233,11 @@ let frame = null;
 function renderSoon() {
   frame ??= requestAnimationFrame(() => {
     frame = null;
+    if (popoverSection && !popoverSection.color && hueFrame === null) {
+      const color = autoColor(popoverSection);
+      syncHexColor(color, true);
+      hueSlider.value = hexToHue(color ?? "#6f7dff");
+    }
     // Don't re-render under the user's cursor while they type.
     if (document.activeElement?.matches("input:not([type=checkbox])") || !popover.hidden) {
       renderPreview();

@@ -571,7 +571,25 @@ div.option { cursor: default; }
 .palette button:hover { transform: scale(1.12); }
 .palette button.selected { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 
-.hue-label { display: grid; gap: 6px; }
+.hex-row, .hex-control { display: flex; align-items: center; gap: 6px; }
+.hex-row { justify-content: space-between; }
+.hex-control {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--raised);
+  cursor: text;
+}
+.hex-control:focus-within { outline: 2px solid var(--accent); }
+.hex-control input {
+  width: 8ch;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: 12px monospace;
+}
 .hue {
   appearance: none;
   width: 100%;

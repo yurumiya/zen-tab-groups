@@ -54,6 +54,8 @@ Out of the box you get sections for **YouTube, Reddit, Wikipedia and X**.
 - **Website:** one site with its own section, like YouTube. It's named and colored from the site's icon automatically.
 - **Collection:** several sites under a name and color you choose.
 
+To set an exact section color, open its color picker in settings and enter a six-digit hex code (for example, `#E85B76`) beside **Any color**. Press Enter or leave the field to apply it.
+
 A website can only be in one section. The most specific address wins, so `music.youtube.com` can have its own section next to `youtube.com`.
 
 A site can also be part of a website: type `github.com/zen-browser` and that section gets every page under it (`github.com/zen-browser/desktop/issues` too), while the rest of GitHub stays where it is. Add `github.com/you/app1` and `github.com/you/app2` as separate sections to give each repo its own.
@@ -74,7 +76,7 @@ Appearance:
 - **Background strength:** a slider from 4% to 60% color (10% by default).
 - **Keep text readable:** on by default. Text turns lighter or darker when it would be hard to read on a color.
 - **Indent tabs:** shifts each section's tabs to the right, like the tabs in a folder.
-- **Line along tabs:** a line in the section's color down the side of its tabs. In the icon-only sidebar, favicons stay centered.
+- **Line along tabs:** a line in the section's color down the side of its tabs. In the icon-only sidebar, the active tab gets a thicker accent on the same line and favicons stay centered. Turn the line off to use the theme's own active-tab indicator.
 - **Line in headers:** the line from a section's name to the edge of the sidebar; on by default. In the icon-only sidebar, a short line fills the indicator slot when neither a count nor a chevron is shown.
 - **Collapse arrow:** right of the name (default), left of it, or hidden. In the icon-only sidebar, the arrow sits beside the icon and points down when open or sideways when folded. Clicking a header toggles the section either way.
 - **Tab count:** when a section is folded (default), always, or never. In the icon-only sidebar, a visible count takes the chevron's place.
