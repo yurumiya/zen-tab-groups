@@ -2469,6 +2469,7 @@
       tabContainer.addEventListener(type, schedule);
     }
     window.addEventListener("ZenWorkspacesUIUpdate", schedule);
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
 
     // New tabs get an outline until they're selected (tabs opened in front
     // are selected right away) or the time runs out.

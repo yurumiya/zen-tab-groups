@@ -16,5 +16,5 @@ The chevron and count share a theme-aware neutral color that adjusts for header 
 
 - In `tab-groups.uc.js`, replace the compact button’s centered flex row with a two-column grid. A fixed icon track prevents the icon from shifting when the indicator changes or disappears. Reuse the existing pseudo-elements and visibility rules; the initial shares the image’s track.
 - Draw the open chevron as a thin CSS stroke instead of a text glyph. Give the folded count the same neutral color and remove its pill.
-- In Zen 1.28, check that the icon’s horizontal position matches for open, folded with single- and multi-digit counts, empty, and hidden indicators. Check the fallback initial’s track, muted indicators in light and dark modes, and that ordinary tabs and expanded headers keep their layout.
+- In Zen 1.28, check that the icon’s horizontal position matches for open, folded with single- and multi-digit counts, empty, and hidden indicators. Check the fallback initial’s track, indicator contrast in light and dark modes (including switching appearance without tab activity), and that ordinary tabs and expanded headers keep their layout.
 - Run `node --test`, `node --check tab-groups.uc.js`, and `git diff --check`.
