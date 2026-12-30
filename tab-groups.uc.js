@@ -257,9 +257,13 @@
         pointer-events: none;
       }
       .zsg-compact::after {
+        --zsg-indicator-default: light-dark(#625d6b, #c1bbc9);
         grid-column: 2;
         grid-row: 1;
-        color: light-dark(#625d6b, #c1bbc9);
+        color: var(--zsg-indicator, var(--zsg-indicator-default));
+      }
+      .zsg-header:hover .zsg-compact::after {
+        color: var(--zsg-indicator-hover, var(--zsg-indicator-default));
       }
       .zsg-header:not([zsg-closed], [zsg-empty], [zsg-chevron-hidden]) .zsg-compact::after {
         content: "";
@@ -503,18 +507,31 @@
   // The sidebar's own color isn't readable from CSS (themes use gradients),
   // so it's taken as near-black or near-white, the opposite of its text.
   function sectionInk(color, text, opts) {
-    const base = luminance(text) > 0.3 ? [32, 32, 36] : [245, 245, 247];
+    const dark = luminance(text) > 0.3;
+    const base = dark ? [32, 32, 36] : [245, 245, 247];
     const [hPct, tPct] = strengthPcts(opts.strength);
     const bg = opts.background;
     const headerPct = bg === "header" || bg === "both" ? hPct : bg === "group" ? tPct : 0;
     const tabPct = bg === "tabs" || bg === "both" || bg === "group" ? tPct : 0;
     const tint = color ? parseColor(color) : text;
     const headerBg = mixRgb(tint, base, headerPct / 100);
+    const header = opts.readable && headerPct ? readableOn(text, headerBg, 4.5) : null;
+    // Names are bold, so plain headers get the lighter bar for large text.
+    const label = opts.readable ? readableOn(tint, headerBg, headerPct ? 4.5 : 3) : null;
+
+    // Compact buttons add 16% tint over the header; the group block is expanded-only.
+    const compactHeaderPct = bg === "group" ? 0 : headerPct;
+    const headerTint = !color && header ? parseColor(header) : tint;
+    const buttonTint = !color && label ? parseColor(label) : headerTint;
+    const neutral = dark ? [193, 187, 201] : [98, 93, 107];
+    const compactInk = pct =>
+      readableOn(neutral, mixRgb(buttonTint, mixRgb(headerTint, base, pct / 100), 0.16), 4.55);
     return {
-      header: headerPct ? readableOn(text, headerBg, 4.5) : null,
-      // Names are bold, so plain headers get the lighter bar for large text.
-      label: readableOn(tint, headerBg, headerPct ? 4.5 : 3),
-      tabs: tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
+      header,
+      label,
+      tabs: opts.readable && tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
+      indicator: compactInk(compactHeaderPct),
+      indicatorHover: compactInk(compactHeaderPct ? compactHeaderPct + 8 : 0),
     };
   }
 
@@ -1265,6 +1282,8 @@
     setColor(header, look.color);
     setInk(header, "zsg-fg", "--zsg-fg", look.ink?.header);
     setInk(header, "zsg-label", "--zsg-label", look.ink?.label);
+    header.style.setProperty("--zsg-indicator", look.ink?.indicator ?? "");
+    header.style.setProperty("--zsg-indicator-hover", look.ink?.indicatorHover ?? "");
   }
 
   function ungroup(tab) {
@@ -1420,7 +1439,7 @@
     const lookFor = si => {
       if (!looks.has(si)) {
         const color = colorFor(sections[si], opts);
-        looks.set(si, { color, ink: opts.readable ? sectionInk(color, text, opts) : null });
+        looks.set(si, { color, ink: sectionInk(color, text, opts) });
       }
       return looks.get(si);
     };
