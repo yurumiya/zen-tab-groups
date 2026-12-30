@@ -251,6 +251,7 @@
       & .toolbarbutton-icon { display: flex; opacity: 1; }
     }
     :root:not([zen-sidebar-expanded="true"]) {
+      --zsg-line-neutral: light-dark(#b8b8bf, #656570);
       .zsg-header > :not(.zsg-compact), .zsg-rest-clear { display: none !important; }
       .zsg-rest[zsg-clear] .zsg-rest-compact-clear {
         appearance: none;
@@ -344,7 +345,7 @@
         width: min(14px, 100%);
         height: 2px;
         border-radius: 1px;
-        background: var(--zsg-color, var(--zsg-neutral));
+        background: var(--zsg-compact-line, var(--zsg-line-neutral));
       }
     }
     .zen-workspace-normal-tabs-section {
@@ -392,15 +393,13 @@
     }
     :root[zsg-group-line]:not([zen-sidebar-expanded="true"]) {
       --zsg-line-width: 2px;
-      /* The row and its tab background can share a track without doubling its opacity. */
-      --zsg-line-neutral: light-dark(#b8b8bf, #656570);
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split])::after {
         content: "";
         position: absolute;
         inset-block: 0;
         inset-inline-start: calc(var(--zsg-row-edge) + 2px);
         inline-size: var(--zsg-line-width);
-        background: var(--zsg-color, var(--zsg-line-neutral));
+        background: var(--zsg-compact-line, var(--zsg-line-neutral));
         clip-path: var(--zsg-line-clip, none);
         pointer-events: none;
       }
@@ -427,7 +426,7 @@
           inset-block: 0;
           inset-inline-start: 2px;
           inline-size: var(--zsg-line-width);
-          background: var(--zsg-color, var(--zsg-line-neutral));
+          background: var(--zsg-compact-line, var(--zsg-line-neutral));
           clip-path: var(--zsg-line-clip, none);
           z-index: -1;
           pointer-events: none;
@@ -694,6 +693,21 @@
     return "#" + out.map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
   }
 
+  function compactLineColor(tint, dark, headerShare, tabShare) {
+    const base = dark ? [24, 24, 37] : [245, 245, 247];
+    const surfaces = [headerShare, tabShare].map(share => mixRgb(tint, base, share));
+    const visible = candidate => surfaces.every(surface => contrast(candidate, surface) >= 1.5);
+    const preferred = mixRgb(tint, base, 0.44);
+    // Try softer shades first if the mockup's shade blends into the card.
+    const shades = [0.34, 0.24, 0.14, 0.04, 0.54, 0.64, 0.74, 0.84, 0.94, 1];
+    const neutral = dark ? [255, 255, 255] : [0, 0, 0];
+    const line = visible(preferred) ? preferred
+      : shades.map(share => mixRgb(tint, base, share)).find(visible)
+        ?? [0.16, 0.24, 0.32, 0.48, 0.72].map(share => mixRgb(neutral, preferred, share)).find(visible)
+        ?? neutral;
+    return `rgb(${line.map(Math.round).join(", ")})`;
+  }
+
   // Text colors for a section that keep it readable on its backgrounds.
   // The sidebar's own color isn't readable from CSS (themes use gradients),
   // so it's taken as near-black or near-white, the opposite of its text.
@@ -712,11 +726,13 @@
 
     // Whole-group cards share one tint; other compact buttons add a 16% overlay.
     const wholeGroup = bg === "group";
+    const compactLine = color && (opts.groupLine || opts.headerLine)
+      ? compactLineColor(tint, dark, wholeGroup ? headerPct / 100 : 0.16 + 0.84 * headerPct / 100, tabPct / 100)
+      : null;
     let activeAccent = null;
     if (opts.groupLine && color) {
       const card = wholeGroup ? mixRgb(tint, base, tabPct / 100) : base;
-      const darker = tint.map(channel => Math.round(channel * 0.8));
-      activeAccent = readableOn(darker, parseColor(selectedFill, card), 3) ?? `rgb(${darker.join(", ")})`;
+      activeAccent = readableOn(tint, parseColor(selectedFill, card), 3) ?? color;
     }
     const headerTint = wholeGroup && !color ? parseColor(sidebarStyle.color, base)
       : !color && header ? parseColor(header) : tint;
@@ -730,6 +746,7 @@
       label,
       tabs: opts.readable && tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
       activeAccent,
+      compactLine,
       indicator: compactInk(compactHeader(headerPct)),
       indicatorHover: compactInk(headerPct ? compactHeader(headerPct + 8) : surface("--zsg-hover-bg")),
       indicatorDrag: compactInk(surface("--zsg-drag-surface")),
@@ -1433,9 +1450,10 @@
   // A tab whose page is loaded (not unloaded, and not waiting to load).
   const isLoaded = tab => !tab.hasAttribute("pending");
 
-  function setColor(el, color, activeAccent) {
+  function setColor(el, color, ink) {
     el.style.setProperty("--zsg-color", color ?? "");
-    el.style.setProperty("--zsg-active-accent", activeAccent ?? "");
+    el.style.setProperty("--zsg-active-accent", ink?.activeAccent ?? "");
+    el.style.setProperty("--zsg-compact-line", ink?.compactLine ?? "");
   }
 
   // A section's color: its own (picked or from its icon), the one color
@@ -1494,7 +1512,7 @@
       header.removeAttribute("data-site");
     }
     header.toggleAttribute("zsg-colored", !!look.color);
-    setColor(header, look.color);
+    setColor(header, look.color, look.ink);
     setInk(header, "zsg-fg", "--zsg-fg", look.ink?.header);
     setInk(header, "zsg-label", "--zsg-label", look.ink?.label);
     header.style.setProperty("--zsg-indicator", look.ink?.indicator ?? "");
@@ -1673,14 +1691,14 @@
       if (split) {
         el.setAttribute("zsg-split", label);
         el.toggleAttribute("zsg-collapsed", collapsed);
-        setColor(el, look.color, look.ink.activeAccent);
+        setColor(el, look.color, look.ink);
       }
       tabs.forEach((tab, j) => {
         tab.setAttribute("zsg-group", label);
         tab.toggleAttribute("zsg-collapsed", collapsed && !split);
         tab.toggleAttribute("zsg-first", j === 0 && grouped[i - 1]?.si !== si);
         tab.toggleAttribute("zsg-last", j === tabs.length - 1 && grouped[i + 1]?.si !== si);
-        setColor(tab, look.color, look.ink.activeAccent);
+        setColor(tab, look.color, look.ink);
         setInk(tab, "zsg-fg", "--zsg-fg", look.ink?.tabs);
       });
     });

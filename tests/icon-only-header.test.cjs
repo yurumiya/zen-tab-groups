@@ -294,7 +294,7 @@ test("compact group card ends at the last visible row, including a selected spli
   assert.equal(split.hasAttribute("zsg-card-last"), true);
 });
 
-test("compact group accents darken bright colors and lighten dark colors for contrast", () => {
+test("compact group accents keep readable group colors and lighten dark colors for contrast", () => {
   const { layout } = setup(undefined, undefined, { sidebarText: "rgb(230, 230, 240)" });
   const container = element("vbox");
   const first = element("tab");
@@ -317,12 +317,21 @@ test("compact group accents darken bright colors and lighten dark colors for con
   layout(container, opts);
   for (const row of [first, split, pane]) {
     assert.equal(row.style.get("--zsg-color"), "#ffaa55");
-    assert.equal(accent(row), "rgb(204, 136, 68)");
+    assert.equal(accent(row), "#ffaa55");
   }
   layout(container, { ...opts, strength: 60 }, "rgb(49, 50, 68)");
   for (const row of [first, split, pane]) {
-    assert.equal(accent(row), "rgb(204, 136, 68)");
+    assert.equal(accent(row), "#ffaa55");
   }
+  const compactLine = row => row.style.get("--zsg-compact-line");
+  layout(container, { ...opts, singleColor: "#cba6f7", strength: 10 });
+  const lightTintLine = compactLine(first);
+  assert.equal(lightTintLine, "rgb(103, 86, 129)");
+  layout(container, { ...opts, singleColor: "#cba6f7", strength: 44 });
+  const strongTintLine = compactLine(first);
+  assert.ok(strongTintLine && strongTintLine !== lightTintLine);
+  assert.equal(compactLine(split), strongTintLine);
+  assert.equal(compactLine(pane), strongTintLine);
   layout(container, { ...opts, singleColor: "#102030" });
   const lighter = accent(first);
   assert.match(lighter, /^#[0-9a-f]{6}$/);
@@ -331,6 +340,7 @@ test("compact group accents darken bright colors and lighten dark colors for con
   layout(container, { ...opts, colored: false });
   for (const row of [first, split, pane]) {
     assert.equal(accent(row), undefined);
+    assert.equal(compactLine(row), undefined);
   }
 });
 
