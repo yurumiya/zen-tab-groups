@@ -14,7 +14,9 @@ Empty headers show no indicator. Existing label, tooltip and keyboard behavior r
 
 ## Group styling
 
-**Whole group** extends the selected background tint behind the compact header and visible member rows, including a split view as one sidebar row. **Background strength** controls this tint. The compact chevron and count retain contrast adjustment on this background. **Line along tabs** draws a thin line along the start edge of visible member rows without shifting the favicons. Folded-away rows do not leave lines or gaps. Other background choices keep their existing behavior.
+**Whole group** uses the expanded sidebar’s joined card treatment in compact mode. The header and visible member rows share the same width and base tint, controlled by **Background strength**. The compact button adds no separate tint in this mode. Round the top of the header and the bottom of the last visible member row, with square edges where they meet. A header without visible members keeps all four corners. Space separates cards, not the rows inside them.
+
+A split view is one sidebar row. Selected or multiselected rows that remain visible in a folded section are part of its card; hidden rows do not leave gaps or take the bottom corners with them. The chevron and count retain contrast adjustment. **Line along tabs** keeps its existing start-edge line without shifting the favicons. Other background choices and the expanded sidebar keep their current styling.
 
 ## Divider Clear
 
@@ -24,5 +26,6 @@ When **Zen’s Clear button** is set to **On the divider** or **Both**, the comp
 
 - Reuse existing section membership, fold state, color calculation and divider action in `tab-groups.uc.js`; use compact-only styling where the layouts differ.
 - Check the priority matrix and unchanged icon position in Zen, including no count, no chevron, no rule and empty states. Check tint and edge line on ordinary and split rows, and folded-row visibility.
+- Compare compact and expanded **Whole group** cards visually in Zen. Check the tint and width at the header seam, bottom corners for single and multiple rows, section spacing, and folded cards with and without a visible member (including a split view).
 - Check divider placement with and without available space for a divider, pointer and keyboard activation, and what Clear closes. Run `node --test`, `node --check tab-groups.uc.js`, and `git diff --check`.
 - Document the compact behavior in `README.md` and release as `1.8.0` in `theme.json` and `CHANGELOG.md`.

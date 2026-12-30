@@ -6,6 +6,13 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-30
+
+### Fixed
+
+- Whole group backgrounds in the icon-only sidebar join the header and
+  visible tabs into one rounded card, like the expanded sidebar.
+
 ## [1.8.0] - 2026-12-30
 
 ### Changed

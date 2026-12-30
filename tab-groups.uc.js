@@ -275,7 +275,7 @@
         pointer-events: none;
       }
       .zsg-header {
-        width: var(--tab-min-width, 48px);
+        width: var(--zsg-compact-width);
         margin-inline: 0;
         padding-inline: 0;
       }
@@ -347,13 +347,27 @@
         background: var(--zsg-color, var(--zsg-neutral));
       }
     }
+    .zen-workspace-normal-tabs-section {
+      --zsg-compact-width: var(--tab-min-width, 48px);
+      --zsg-card-radius: var(--border-radius-medium, 6px);
+    }
     :root:not([zen-sidebar-expanded="true"]):is([zsg-background="group"], [zsg-group-line]) {
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
-        --zsg-row-edge: max(0px, (100% - var(--tab-min-width, 48px)) / 2);
+        --zsg-row-edge: max(0px, (100% - var(--zsg-compact-width)) / 2);
         position: relative;
       }
     }
     :root[zsg-background="group"]:not([zen-sidebar-expanded="true"]) {
+      .zsg-header:not([zsg-empty]) {
+        --zsg-bg: var(--zsg-color, var(--zsg-card-base));
+        margin-block-start: 6px;
+        border-radius: var(--zsg-card-radius);
+        &[zsg-card-members] {
+          border-end-start-radius: 0;
+          border-end-end-radius: 0;
+        }
+        .zsg-compact { background: transparent; }
+      }
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
         isolation: isolate;
         &::before {
@@ -361,9 +375,13 @@
           position: absolute;
           inset-block: 0;
           inset-inline: var(--zsg-row-edge);
-          background: color-mix(in srgb, var(--zsg-bg) var(--zsg-tpct), transparent);
+          background: color-mix(in srgb, var(--zsg-color, var(--zsg-card-base)) var(--zsg-tpct), transparent);
           pointer-events: none;
           z-index: -1;
+        }
+        &[zsg-card-last]::before {
+          border-end-start-radius: var(--zsg-card-radius);
+          border-end-end-radius: var(--zsg-card-radius);
         }
       }
     }
@@ -377,6 +395,12 @@
         border-radius: 1px;
         background: var(--zsg-color, var(--zsg-neutral));
         pointer-events: none;
+      }
+    }
+    :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
+      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
+        &::after { inset-inline-start: calc(var(--zsg-row-edge) + 3px); }
+        &[zsg-card-last]::after { inset-block-end: calc(var(--zsg-card-radius) / 2); }
       }
     }
 
@@ -620,11 +644,13 @@
     // Names are bold, so plain headers get the lighter bar for large text.
     const label = opts.readable ? readableOn(tint, headerBg, headerPct ? 4.5 : 3) : null;
 
-    // Compact buttons add 16% tint over the header.
-    const headerTint = !color && header ? parseColor(header) : tint;
+    // Whole-group cards share one tint; other compact buttons add a 16% overlay.
+    const wholeGroup = bg === "group";
+    const headerTint = wholeGroup && !color ? parseColor(sidebarStyle.color, base)
+      : !color && header ? parseColor(header) : tint;
     const buttonTint = !color && label ? parseColor(label) : headerTint;
     const neutral = dark ? [193, 187, 201] : [98, 93, 107];
-    const compactInk = backdrop => readableOn(neutral, mixRgb(buttonTint, backdrop, 0.16), 4.55);
+    const compactInk = backdrop => readableOn(neutral, wholeGroup ? backdrop : mixRgb(buttonTint, backdrop, 0.16), 4.55);
     const compactHeader = pct => mixRgb(headerTint, base, pct / 100);
     const surface = name => parseColor(sidebarStyle.getPropertyValue(name), base);
     return {
@@ -1407,7 +1433,7 @@
   }
 
   function ungroup(tab) {
-    for (const name of ["zsg-group", "zsg-collapsed", "zsg-first", "zsg-last"]) {
+    for (const name of ["zsg-group", "zsg-collapsed", "zsg-first", "zsg-last", "zsg-card-last"]) {
       tab.removeAttribute(name);
     }
     tab.style.removeProperty("--zsg-color");
@@ -1421,6 +1447,7 @@
   function ungroupSplit(el) {
     el.removeAttribute("zsg-split");
     el.removeAttribute("zsg-collapsed");
+    el.removeAttribute("zsg-card-last");
     setColor(el, null);
     for (const tab of el.querySelectorAll("tab")) {
       ungroup(tab);
@@ -1557,6 +1584,9 @@
     // Each section's color, and text colors that read on its backgrounds.
     const sidebarStyle = getComputedStyle(container);
     const text = parseColor(sidebarStyle.color);
+    if (opts.background === "group") {
+      container.style.setProperty("--zsg-card-base", sidebarStyle.color);
+    }
     const looks = new Map();
     const lookFor = si => {
       if (!looks.has(si)) {
@@ -1638,6 +1668,18 @@
       const header = existing.get(label) ?? makeHeader(label);
       updateHeader(header, section, tabs, opts, lookFor(si));
       header.toggleAttribute("zsg-float", !!tabs.length && floats(si));
+      if (opts.background === "group") {
+        // Use the same selected-tab exception as the collapse rules.
+        const lastVisible = members.findLast(({ el, tabs }) =>
+          !el.hasAttribute("hidden") && !el.hasAttribute("glance-closing") &&
+          (el.localName !== "tab" || !el.hasAttribute("zen-glance-tab")) &&
+          (!opts.collapsed.has(label) || tabs.some(tab => tab.hasAttribute("selected") || tab.hasAttribute("multiselected")))
+        );
+        header.toggleAttribute("zsg-card-members", !!lastVisible);
+        for (const member of members) {
+          member.el.toggleAttribute("zsg-card-last", member === lastVisible);
+        }
+      }
 
       if (tabs.length) {
         if (header.nextElementSibling !== members[0].el) {
@@ -2564,7 +2606,7 @@
     }
     // TabBrowserDiscarded / TabBrowserInserted: a tab unloaded or loaded
     // again, for the Unload button.
-    for (const type of ["TabOpen", "TabClose", "TabMove", "TabPinned", "TabUnpinned", "TabSelect", "TabGrouped", "TabUngrouped", "TabBrowserDiscarded", "TabBrowserInserted"]) {
+    for (const type of ["TabOpen", "TabClose", "TabMove", "TabPinned", "TabUnpinned", "TabSelect", "TabMultiSelect", "TabShow", "TabHide", "TabGrouped", "TabUngrouped", "TabBrowserDiscarded", "TabBrowserInserted"]) {
       tabContainer.addEventListener(type, schedule);
     }
     window.addEventListener("ZenWorkspacesUIUpdate", schedule);
