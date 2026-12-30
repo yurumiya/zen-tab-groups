@@ -18,10 +18,19 @@ function element(localName) {
     addEventListener(type, listener, { mozSystemGroup } = {}) {
       this[mozSystemGroup ? `system:${type}` : type] = listener;
     },
-    append(...items) { children.push(...items); },
+    append(...items) {
+      children.push(...items);
+      for (const child of items) child.parentElement = node;
+    },
     get children() { return children; },
-    insertBefore(child, sibling) { children.splice(children.indexOf(sibling), 0, child); },
-    closest() { return null; },
+    get nextElementSibling() {
+      return this.parentElement?.children[this.parentElement.children.indexOf(this) + 1];
+    },
+    insertBefore(child, sibling) {
+      children.splice(children.indexOf(sibling), 0, child);
+      child.parentElement = node;
+    },
+    closest(tag) { return this.parentElement?.localName === tag ? this.parentElement : null; },
     querySelector(selector) { return children.find(child => "." + child.className === selector); },
     querySelectorAll(selector) { return children.filter(child => child.localName === selector); },
     setAttribute(name, value) { attributes.set(name, String(value)); },
@@ -40,11 +49,12 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
       queueMicrotask(() => this.onload());
     }
   }
+  const removedTabs = [];
   const context = {
     AbortSignal,
     fetch,
     setTimeout: () => {},
-    gBrowser: { tabs: [] },
+    gBrowser: { tabs: [], removeTabs: tabs => removedTabs.push(...tabs) },
     Components: { stack: { filename: "file:///tab-groups.uc.js" } },
     Date: { now },
     ChromeUtils: {
@@ -95,9 +105,10 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
     savedFaviconSites,
     savedFaviconConfigurations,
     newlyEligibleSites,
+    removedTabs,
     setCustomIcon(icon) { section.customIcon = icon; },
-    layout(container) {
-      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top" });
+    layout(container, options = {}) {
+      layoutSection(container, [section], { collapsed: new Set(["Social"]), minTabs: 1, clearButton: "top", ...options });
     },
     update(count, folded, sites = section.sites, ...faviconTabs) {
       const tabs = Array.from({ length: count }, () => element("tab"));
@@ -120,6 +131,57 @@ function setup(getFaviconForPage = async () => null, now = Date.now, { prefs = n
     },
   };
 }
+
+test("the compact indicator chooses count, chevron, line, or nothing in priority order", () => {
+  const { header, layout } = setup();
+  const button = header.querySelector(".zsg-compact");
+  const container = element("vbox");
+  const tab = element("tab");
+  tab.linkedBrowser = { currentURI: { host: "reddit.com", pathQueryRef: "/" } };
+  container.append(header, tab);
+  for (const [folded, tabCount, chevron, headerLine, indicator] of [
+    [false, "always", "right", true, "count"],
+    [false, "always", "hidden", false, "count"],
+    [true, "folded", "right", true, "count"],
+    [false, "folded", "right", true, "chevron"],
+    [true, "never", "right", true, "chevron"],
+    [false, "never", "hidden", true, "line"],
+    [true, "never", "hidden", false, null],
+  ]) {
+    layout(container, { tabCount, chevron, headerLine, collapsed: new Set(folded ? ["Social"] : []) });
+    assert.equal(button.getAttribute("data-indicator"), indicator);
+  }
+  container.children.pop();
+  layout(container, { tabCount: "always", chevron: "right", headerLine: true, keepEmpty: true });
+  assert.equal(button.getAttribute("data-indicator"), null);
+});
+
+test("divider placement keeps top Clear when no replacement exists and only clears ungrouped tabs", () => {
+  const { layout, removedTabs } = setup();
+  const workspace = element("zen-workspace");
+  const container = element("vbox");
+  const grouped = element("tab");
+  grouped.linkedBrowser = { currentURI: { host: "reddit.com", pathQueryRef: "/" } };
+  workspace.append(container);
+  container.append(grouped);
+  layout(container, { clearButton: "divider" });
+  assert.equal(workspace.hasAttribute("zsg-clear-moved"), false);
+
+  const outside = element("tab");
+  const split = element("tab-split-view-wrapper");
+  container.append(outside, split);
+  layout(container, { clearButton: "divider", restDivider: false });
+  const divider = container.querySelector(".zsg-rest");
+  const button = divider.querySelector(".zsg-rest-compact-clear");
+  assert.equal(workspace.hasAttribute("zsg-clear-moved"), true);
+  assert.equal(button.localName, "button");
+  assert.equal(button.getAttribute("aria-label"), "Clear ungrouped tabs");
+  divider.click({ button: 0, target: button, stopPropagation() {} });
+  assert.deepEqual(removedTabs, [outside]);
+
+  layout(container, { clearButton: "both" });
+  assert.equal(workspace.hasAttribute("zsg-clear-moved"), false);
+});
 
 test("a custom icon takes precedence even if an automatic lookup finishes later", async () => {
   let finish;

@@ -129,14 +129,14 @@
             <label class="option">
               <span class="option-text">
                 <b>Line in headers</b>
-                <span class="muted">The line that runs from a section's name to the edge of the sidebar.</span>
+                <span class="muted">Show a line after the section name. In the icon-only sidebar, a short line appears if neither a count nor an arrow is shown.</span>
               </span>
               <input type="checkbox" class="switch" data-pref="zen.sitegroups.header-line" data-default="true">
             </label>
             <div class="option">
               <span class="option-text">
                 <b>Collapse arrow</b>
-                <span class="muted">Where the arrow appears when you hover a header. Click the header to fold its tabs away, with or without the arrow.</span>
+                <span class="muted">Place the arrow next to the name or hide it. In the icon-only sidebar, it sits beside the icon unless a count is shown. Click a header to fold or open its tabs.</span>
               </span>
               <div class="segmented" data-pref="zen.sitegroups.chevron-position" data-default="right" role="group" aria-label="Collapse arrow position">
                 <button type="button" data-value="left">Left of name</button>
@@ -147,7 +147,7 @@
             <div class="option">
               <span class="option-text">
                 <b>Tab count</b>
-                <span class="muted">How many tabs a section has, next to its name.</span>
+                <span class="muted">How many tabs a section has. In the icon-only sidebar, the count takes the arrow's place.</span>
               </span>
               <div class="segmented" data-pref="zen.sitegroups.tab-count" data-default="folded" role="group" aria-label="Tab count">
                 <button type="button" data-value="folded">When folded</button>
@@ -165,7 +165,7 @@
             <div class="option">
               <span class="option-text">
                 <b>Zen's Clear button</b>
-                <span class="muted">At the top it closes every unpinned tab, as usual. On the divider below your sections it closes only the tabs below it, the ones not in a section. It works with the divider line switched off too.</span>
+                <span class="muted">Use Zen's usual Clear at the top, or clear ungrouped tabs from the divider. The divider uses a trash icon in the icon-only sidebar and works even with the divider line off.</span>
               </span>
               <div class="segmented" data-pref="zen.sitegroups.clear-button" data-default="top" role="group" aria-label="Zen's Clear button">
                 <button type="button" data-value="top">Top</button>

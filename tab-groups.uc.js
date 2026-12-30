@@ -179,7 +179,7 @@
     :root[zsg-group-line] tab[zsg-group][zsg-last]::after { inset-block-end: 4px; }
     /* Backgrounds. --zsg-bg is the section's color (or the text color for
        an uncolored section), --zsg-hpct / --zsg-tpct the strength. */
-    .zsg-header, tab[zsg-group] { --zsg-bg: var(--zsg-color, currentColor); }
+    .zsg-header, tab[zsg-group], [zsg-split] { --zsg-bg: var(--zsg-color, currentColor); }
     :root[zsg-background="header"],
     :root[zsg-background="both"] {
       .zsg-header:not([zsg-empty]) { background: color-mix(in srgb, var(--zsg-bg) var(--zsg-hpct), transparent); }
@@ -195,14 +195,18 @@
       }
     }
     /* Whole group: one block behind the header and all of its tabs. */
+    :root[zsg-background="group"] {
+      .zsg-header:not([zsg-empty]) {
+        background: color-mix(in srgb, var(--zsg-bg) var(--zsg-tpct), transparent);
+      }
+      .zsg-header:not([zsg-empty]):hover { background: color-mix(in srgb, var(--zsg-bg) calc(var(--zsg-tpct) + 8%), transparent); }
+    }
     :root[zsg-background="group"][zen-sidebar-expanded="true"] {
       .zsg-header:not([zsg-empty]) {
         margin: 6px 2px 0;
         padding-inline: 10px 8px;
         border-radius: 12px;
-        background: color-mix(in srgb, var(--zsg-bg) var(--zsg-tpct), transparent);
       }
-      .zsg-header:not([zsg-empty]):hover { background: color-mix(in srgb, var(--zsg-bg) calc(var(--zsg-tpct) + 8%), transparent); }
       .zsg-header:not([zsg-empty], [zsg-closed]) { border-end-start-radius: 0; border-end-end-radius: 0; }
       tab[zsg-group]:not([zen-glance-tab]) { position: relative; }
       tab[zsg-group]:not([zen-glance-tab])::before {
@@ -235,8 +239,31 @@
     }
     :root { --zsg-neutral: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.25)); }
 
+    .zsg-rest-compact-clear { display: none; }
     :root:not([zen-sidebar-expanded="true"]) {
       .zsg-header > :not(.zsg-compact), .zsg-rest-clear { display: none !important; }
+      .zsg-rest[zsg-clear] .zsg-rest-compact-clear {
+        appearance: none;
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      .zsg-rest-compact-clear:hover { background: var(--zsg-hover-bg); }
+      .zsg-rest-compact-clear::before {
+        content: "";
+        width: 16px;
+        height: 16px;
+        background: currentColor;
+        mask: url("chrome://browser/skin/zen-icons/trash.svg") center / contain no-repeat;
+        pointer-events: none;
+      }
       .zsg-header {
         width: var(--tab-min-width, 48px);
         margin-inline: 0;
@@ -283,7 +310,7 @@
       .zsg-header[zsg-dragged] .zsg-compact::after {
         color: var(--zsg-indicator-drag, var(--zsg-indicator-default));
       }
-      .zsg-header:not([zsg-closed], [zsg-empty], [zsg-chevron-hidden]) .zsg-compact::after {
+      .zsg-compact[data-indicator="chevron"]::after {
         content: "";
         width: 6px;
         height: 6px;
@@ -291,12 +318,55 @@
         border-bottom: 1.5px solid;
         transform: translateY(-1px) rotate(45deg);
       }
-    }
-    :root:not([zen-sidebar-expanded="true"], [zsg-tab-count="never"]) {
-      .zsg-header[zsg-closed] .zsg-compact[data-count]::after {
+      .zsg-header[zsg-closed] .zsg-compact[data-indicator="chevron"]::after {
+        transform: rotate(-45deg);
+      }
+      .zsg-header[zsg-closed] .zsg-compact[data-indicator="chevron"]:dir(rtl)::after {
+        transform: rotate(135deg);
+      }
+      .zsg-compact[data-indicator="count"]::after {
         content: attr(data-count);
         font-size: 10px;
         line-height: 14px;
+      }
+      .zsg-compact[data-indicator="line"]::after {
+        content: "";
+        width: min(14px, 100%);
+        height: 2px;
+        border-radius: 1px;
+        background: var(--zsg-color, var(--zsg-neutral));
+      }
+    }
+    :root:not([zen-sidebar-expanded="true"]):is([zsg-background="group"], [zsg-group-line]) {
+      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
+        --zsg-row-edge: max(0px, (100% - var(--tab-min-width, 48px)) / 2);
+        position: relative;
+      }
+    }
+    :root[zsg-background="group"]:not([zen-sidebar-expanded="true"]) {
+      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
+        isolation: isolate;
+        &::before {
+          content: "";
+          position: absolute;
+          inset-block: 0;
+          inset-inline: var(--zsg-row-edge);
+          background: color-mix(in srgb, var(--zsg-bg) var(--zsg-tpct), transparent);
+          pointer-events: none;
+          z-index: -1;
+        }
+      }
+    }
+    :root[zsg-group-line]:not([zen-sidebar-expanded="true"]) {
+      .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split])::after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: var(--zsg-row-edge);
+        width: 2px;
+        border-radius: 1px;
+        background: var(--zsg-color, var(--zsg-neutral));
+        pointer-events: none;
       }
     }
 
@@ -540,8 +610,7 @@
     // Names are bold, so plain headers get the lighter bar for large text.
     const label = opts.readable ? readableOn(tint, headerBg, headerPct ? 4.5 : 3) : null;
 
-    // Compact buttons add 16% tint over the header; the group block is expanded-only.
-    const compactHeaderPct = bg === "group" ? 0 : headerPct;
+    // Compact buttons add 16% tint over the header.
     const headerTint = !color && header ? parseColor(header) : tint;
     const buttonTint = !color && label ? parseColor(label) : headerTint;
     const neutral = dark ? [193, 187, 201] : [98, 93, 107];
@@ -552,8 +621,8 @@
       header,
       label,
       tabs: opts.readable && tabPct ? readableOn(text, mixRgb(tint, base, tabPct / 100), 4.5) : null,
-      indicator: compactInk(compactHeader(compactHeaderPct)),
-      indicatorHover: compactInk(compactHeaderPct ? compactHeader(compactHeaderPct + 8) : surface("--zsg-hover-bg")),
+      indicator: compactInk(compactHeader(headerPct)),
+      indicatorHover: compactInk(headerPct ? compactHeader(headerPct + 8) : surface("--zsg-hover-bg")),
       indicatorDrag: compactInk(surface("--zsg-drag-surface")),
     };
   }
@@ -1153,6 +1222,21 @@
     compactTooltip.openPopup(button, onRight ? "start_before" : "end_before");
   }
 
+  function wireCompactButton(button) {
+    // Zen handles these keys in the system group using its last focused tab or folder.
+    button.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.stopPropagation();
+      }
+    }, { mozSystemGroup: true });
+    button.addEventListener("focus", () => showCompactTooltip(button));
+    button.addEventListener("blur", () => {
+      if (compactTooltip?.anchorNode === button) {
+        compactTooltip.hidePopup();
+      }
+    });
+  }
+
   function makeHeader(label) {
     const header = document.createXULElement("hbox");
     header.className = "zsg-header";
@@ -1178,18 +1262,7 @@
     icon.hidden = true;
     icon.addEventListener("load", () => { icon.hidden = !icon.naturalWidth; });
     compact.append(icon);
-    // Zen handles these keys in the system group using its last focused tab or folder.
-    compact.addEventListener("keydown", e => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.stopPropagation();
-      }
-    }, { mozSystemGroup: true });
-    compact.addEventListener("focus", () => showCompactTooltip(compact));
-    compact.addEventListener("blur", () => {
-      if (compactTooltip?.anchorNode === compact) {
-        compactTooltip.hidePopup();
-      }
-    });
+    wireCompactButton(compact);
     header.append(chevron, text, count, line, clear, compact);
 
     // Keep clicks away from the tab strip (double-click there opens a new tab).
@@ -1224,13 +1297,19 @@
     clear.className = "zsg-rest-clear";
     clear.setAttribute("value", "Clear");
     clear.setAttribute("tooltiptext", "Close the tabs below (the ones not in a section)");
-    rest.append(line, clear);
+    const compactClear = document.createElement("button");
+    compactClear.type = "button";
+    compactClear.className = "zsg-rest-compact-clear";
+    compactClear.title = "Clear ungrouped tabs";
+    compactClear.setAttribute("aria-label", compactClear.title);
+    wireCompactButton(compactClear);
+    rest.append(line, clear, compactClear);
     for (const type of ["mousedown", "dblclick", "auxclick"]) {
       rest.addEventListener(type, e => e.stopPropagation());
     }
     rest.addEventListener("click", e => {
       e.stopPropagation();
-      if (e.button === 0 && e.target === clear) {
+      if (e.button === 0 && (e.target === clear || e.target === compactClear)) {
         closeRest(rest);
       }
     });
@@ -1286,6 +1365,13 @@
     } else {
       compact.removeAttribute("data-count");
     }
+    const showCount = opts.tabCount === "always" || (folded && opts.tabCount !== "never");
+    const indicator = showCount ? "count" : opts.chevron !== "hidden" ? "chevron" : opts.headerLine ? "line" : null;
+    if (count && indicator) {
+      compact.setAttribute("data-indicator", indicator);
+    } else {
+      compact.removeAttribute("data-indicator");
+    }
     header.toggleAttribute("zsg-chevron-right", opts.chevron === "right");
     header.toggleAttribute("zsg-chevron-hidden", opts.chevron === "hidden");
     header.setAttribute("zsg-button", opts.button);
@@ -1325,6 +1411,7 @@
   function ungroupSplit(el) {
     el.removeAttribute("zsg-split");
     el.removeAttribute("zsg-collapsed");
+    setColor(el, null);
     for (const tab of el.querySelectorAll("tab")) {
       ungroup(tab);
     }
@@ -1476,6 +1563,7 @@
       if (split) {
         el.setAttribute("zsg-split", label);
         el.toggleAttribute("zsg-collapsed", collapsed);
+        setColor(el, look.color);
       }
       tabs.forEach((tab, j) => {
         tab.setAttribute("zsg-group", label);
@@ -1605,6 +1693,7 @@
       }
     }
     const clearHere = opts.clearButton !== "top";
+    let dividerClear = false;
     if (last && (opts.restDivider || clearHere)) {
       let ref = nextContent(last);
       // A floating section right below: the line goes above its header.
@@ -1619,12 +1708,11 @@
         }
         rest.toggleAttribute("zsg-no-line", !opts.restDivider);
         rest.toggleAttribute("zsg-clear", clearHere);
+        dividerClear = clearHere;
         keep.add(rest);
       }
     }
-    // Zen's own Clear (above the tabs) goes away when it's on the divider
-    // only, as long as there are sections on top; without any, it stays.
-    container.closest("zen-workspace")?.toggleAttribute("zsg-clear-moved", !!last && opts.clearButton === "divider");
+    container.closest("zen-workspace")?.toggleAttribute("zsg-clear-moved", dividerClear && opts.clearButton === "divider");
 
     for (const el of [...container.children]) {
       if (isOurs(el) && !keep.has(el)) {

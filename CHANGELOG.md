@@ -6,6 +6,17 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-30
+
+### Changed
+
+- Icon-only section headers show the tab count, the open or folded chevron,
+  or a short line, in that order as enabled by the existing settings.
+- Whole group backgrounds and lines beside grouped tabs also work in the
+  icon-only sidebar.
+- The divider has a keyboard-accessible Clear icon in the icon-only sidebar.
+  Zen's top Clear stays available when there is no divider control.
+
 ## [1.7.2] - 2026-12-30
 
 ### Changed
