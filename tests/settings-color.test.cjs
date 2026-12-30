@@ -6,7 +6,7 @@ const { runInNewContext } = require("node:vm");
 
 const settings = readFileSync(join(__dirname, "../tab-groups/settings.js"), "utf8");
 
-test("the per-group picker saves exact hex colors without applying invalid or stale edits", () => {
+function picker() {
   const element = () => Object.assign(new EventTarget(), {
     classList: { add() {}, remove() {}, toggle() {} },
     style: { setProperty() {} },
@@ -21,10 +21,13 @@ test("the per-group picker saves exact hex colors without applying invalid or st
   const swatch = element();
   const frames = new Map();
   let nextFrame = 0;
+  let automatic = "#112233";
   const saves = [];
-  const { open, close } = runInNewContext(
+  const api = runInNewContext(
     settings.slice(settings.indexOf("/* ---------- color picker"), settings.indexOf("/* ---------- spaces ---------- */")) +
-      "\n({ open: openPopover, close: closePopover });",
+      settings.slice(settings.indexOf("let frame = null;"), settings.indexOf("/* ---------- options ---------- */",
+        settings.indexOf("let frame = null;"))) +
+      "\n({ open: openPopover, close: closePopover, renderSoon });",
     {
       document: {
         getElementById: id => ({ "color-popover": popover, hue, "group-hex": hex, "group-hex-swatch": swatch })[id],
@@ -33,7 +36,7 @@ test("the per-group picker saves exact hex colors without applying invalid or st
       },
       PALETTE: [],
       window: { innerHeight: 800 },
-      autoColor: () => "#112233",
+      autoColor: () => automatic,
       closeSpacesPopover() {},
       renderPreview() {},
       save() {},
@@ -44,6 +47,19 @@ test("the per-group picker saves exact hex colors without applying invalid or st
     },
   );
   const button = { parentElement: element() };
+  return {
+    ...api, button, hex, hue, saves,
+    setAutomatic(color) { automatic = color; },
+    paint() {
+      const queued = [...frames.values()];
+      frames.clear();
+      for (const callback of queued) callback();
+    },
+  };
+}
+
+test("the per-group picker saves exact hex colors without applying invalid or stale edits", () => {
+  const { open, close, button, hex, hue, saves, paint } = picker();
   const first = { color: null };
   open(first, button);
   hex.dispatchEvent(new Event("blur"));
@@ -64,15 +80,46 @@ test("the per-group picker saves exact hex colors without applying invalid or st
   hue.dispatchEvent(new Event("input"));
   hex.value = "#0A0b0C";
   hex.dispatchEvent(new Event("blur"));
-  for (const callback of frames.values()) callback();
-  frames.clear();
+  paint();
   assert.equal(first.color, "#0a0b0c");
 
   hue.dispatchEvent(new Event("input"));
   close();
   const second = { color: "#445566" };
   open(second, button);
-  for (const callback of frames.values()) callback();
+  paint();
   assert.equal(second.color, "#445566");
   assert.equal(hex.value, "#445566");
+});
+
+test("a queued slider update leaves the newer hex draft available to commit", () => {
+  const { open, button, hex, hue, paint } = picker();
+  const section = { color: "#445566" };
+  open(section, button);
+  hue.value = "90";
+  hue.dispatchEvent(new Event("input"));
+  hex.value = "#012345";
+  paint();
+  assert.equal(hex.value, "#012345");
+  hex.dispatchEvent(new Event("blur"));
+  assert.equal(section.color, "#012345");
+});
+
+test("an open automatic picker reflects late icon colors while preserving a draft", () => {
+  const { open, button, hex, hue, paint, setAutomatic, renderSoon } = picker();
+  const section = { color: null };
+  setAutomatic(null);
+  open(section, button);
+  setAutomatic("#123456");
+  renderSoon();
+  paint();
+  assert.equal(hex.value, "#123456");
+  assert.equal(Number(hue.value), 210);
+  hex.value = "#012345";
+  setAutomatic("#ff0000");
+  renderSoon();
+  paint();
+  assert.equal(hex.value, "#012345");
+  hex.dispatchEvent(new Event("blur"));
+  assert.equal(section.color, "#012345");
 });

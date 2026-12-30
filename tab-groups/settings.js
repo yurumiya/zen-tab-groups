@@ -563,8 +563,12 @@ function markSelected() {
   }
 }
 
-function syncHexColor(color) {
-  hexInput.value = hexInput.defaultValue = color?.toUpperCase() ?? "";
+function syncHexColor(color, preserveDraft = false) {
+  const value = color?.toUpperCase() ?? "";
+  if (!preserveDraft || hexInput.value === hexInput.defaultValue) {
+    hexInput.value = value;
+  }
+  hexInput.defaultValue = value;
   hexSwatch.style.setProperty("--swatch", color ?? "");
   hexSwatch.classList.toggle("auto-swatch", !color);
 }
@@ -595,7 +599,7 @@ function closePopover() {
 }
 
 let saveTimer = null;
-function setColor(color) {
+function setColor(color, preserveDraft = false) {
   if (hueFrame !== null) {
     cancelAnimationFrame(hueFrame);
     hueFrame = null;
@@ -605,7 +609,7 @@ function setColor(color) {
     return;
   }
   section.color = color;
-  syncHexColor(color ?? autoColor(section));
+  syncHexColor(color ?? autoColor(section), preserveDraft);
   const li = rowFor(section);
   if (li) {
     const shown = coloredHeaders() ? sectionColor(section) : null;
@@ -652,7 +656,7 @@ hexInput.addEventListener("keydown", e => {
 hueSlider.addEventListener("input", () => {
   hueFrame ??= requestAnimationFrame(() => {
     hueFrame = null;
-    setColor(hueToHex(Number(hueSlider.value)));
+    setColor(hueToHex(Number(hueSlider.value)), true);
   });
 });
 
@@ -1225,6 +1229,11 @@ let frame = null;
 function renderSoon() {
   frame ??= requestAnimationFrame(() => {
     frame = null;
+    if (popoverSection && !popoverSection.color && hueFrame === null) {
+      const color = autoColor(popoverSection);
+      syncHexColor(color, true);
+      hueSlider.value = hexToHue(color ?? "#6f7dff");
+    }
     // Don't re-render under the user's cursor while they type.
     if (document.activeElement?.matches("input:not([type=checkbox])") || !popover.hidden) {
       renderPreview();
