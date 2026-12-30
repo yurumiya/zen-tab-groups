@@ -28,4 +28,4 @@ When **Zen’s Clear button** is set to **On the divider** or **Both**, the comp
 - Check the priority matrix and unchanged icon position in Zen, including no count, no chevron, no rule and empty states. Check tint and edge line on ordinary and split rows, and folded-row visibility.
 - Compare compact and expanded **Whole group** cards visually in Zen. Check the tint and width at the header seam, bottom corners for single and multiple rows, section spacing, and folded cards with and without a visible member (including a split view).
 - Check divider placement with and without available space for a divider, pointer and keyboard activation, and what Clear closes. Run `node --test`, `node --check tab-groups.uc.js`, and `git diff --check`.
-- Document the compact behavior in `README.md` and release as `1.8.0` in `theme.json` and `CHANGELOG.md`.
+- The compact settings shipped in `1.8.0`; the joined **Whole group** card is the `1.8.1` fix recorded in `theme.json` and `CHANGELOG.md`.
