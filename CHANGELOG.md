@@ -6,6 +6,13 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-30
+
+### Fixed
+
+- In the icon-only sidebar, the group line sits flush with the card edge
+  and skips the active row so it no longer overlaps the active-tab accent.
+
 ## [1.8.1] - 2026-12-30
 
 ### Fixed
