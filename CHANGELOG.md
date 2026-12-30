@@ -6,6 +6,12 @@ tells Sine an update is available.
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-30
+
+### Fixed
+
+- The icon-only sidebar group line is continuous between adjacent inactive tabs.
+
 ## [1.8.2] - 2026-12-30
 
 ### Fixed

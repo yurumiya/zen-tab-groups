@@ -8,7 +8,7 @@
   "image": "https://raw.githubusercontent.com/oom333/zen-tab-groups/main/previews/thumb.png",
   "preferences": "preferences.json",
   "author": "oom333",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "tags": [
     "tabs",
     "sidebar",
@@ -19,7 +19,7 @@
   ],
   "ai": "yes",
   "createdAt": "2026-10-13",
-  "updatedAt": "2026-12-30T09:57:13Z",
+  "updatedAt": "2026-12-30T10:40:15Z",
   "scripts": {
     "tab-groups.uc.js": {
       "include": [
