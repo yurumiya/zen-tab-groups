@@ -363,11 +363,12 @@
       padding-inline: 0;
       > tab { --tab-collapsed-background-width: var(--zsg-compact-width); }
     }
-    .zsg-split-decoration { display: none; }
+    .zsg-split-decoration, .zsg-split-separate { display: none; }
     :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
       .zen-workspace-normal-tabs-section [zsg-split-pair] {
       position: relative;
       isolation: isolate;
+      anchor-scope: --zsg-active-pane, --zsg-split-top, --zsg-split-bottom;
       border-radius: var(--zsg-card-radius);
       &:is(tab-split-view-wrapper),
       & > .tab-group-container {
@@ -400,6 +401,46 @@
       }
       &:has(tab[selected]) > .zsg-split-decoration {
         background-color: var(--tab-selected-bgcolor, var(--tab-background-color-selected));
+      }
+      & > tab:first-of-type, & > .tab-group-container > tab:first-of-type {
+        anchor-name: --zsg-split-top;
+      }
+      & > tab:last-of-type, & > .tab-group-container > tab:last-of-type {
+        anchor-name: --zsg-split-bottom;
+      }
+      & > .tab-group-container > tab::after { display: none; }
+      &:is(tab-split-view-wrapper) > tab:first-of-type > .tab-stack {
+        border-block-end-color: transparent;
+      }
+      & > .zsg-split-separate {
+        appearance: none;
+        display: grid;
+        place-items: center;
+        position: absolute;
+        inset-inline: 0;
+        inset-block-start: calc((anchor(--zsg-split-top bottom, 50%) + anchor(--zsg-split-bottom top, 50%)) / 2);
+        margin-inline: auto;
+        inline-size: 26px;
+        block-size: 14px;
+        translate: 0 -50%;
+        padding: 0;
+        border: 0;
+        border-radius: 3px;
+        background: transparent;
+        color: color-mix(in srgb, currentColor 65%, transparent);
+        cursor: pointer;
+        z-index: 2;
+        &:focus {
+          color: inherit;
+          outline: 2px solid var(--focus-outline-color, AccentColor);
+        }
+        & svg { pointer-events: none; }
+        & path:last-of-type { display: none; }
+      }
+      &:hover > .zsg-split-separate {
+        color: inherit;
+        & path:first-of-type { display: none; }
+        & path:last-of-type { display: block; }
       }
     }
     :root:not([zen-sidebar-expanded="true"]):is([zsg-background="group"], [zsg-group-line]) {
@@ -506,7 +547,7 @@
         &[zsg-group-line] .zen-workspace-normal-tabs-section > tab-group[zsg-split],
         & #tabbrowser-tabs[orient="vertical"]:not([expanded]) tab-group[zsg-split-pair]:not([zsg-split])
       ) {
-        anchor-scope: --zsg-active-pane;
+        anchor-scope: --zsg-active-pane, --zsg-split-top, --zsg-split-bottom;
         --zsg-accent-start: calc(var(--zsg-row-edge, 0px) + 1px);
         --zsg-accent-top: calc(anchor(--zsg-active-pane top) + anchor-size(--zsg-active-pane height) * 0.2);
         --zsg-accent-bottom: calc(anchor(--zsg-active-pane bottom) + anchor-size(--zsg-active-pane height) * 0.2);
@@ -1629,16 +1670,75 @@
       const panes = compactSplitPanes(split);
       split.toggleAttribute("zsg-split-pair", !!panes.length);
       const decoration = split.querySelector(":scope > .zsg-split-decoration");
+      const button = split.querySelector(":scope > .zsg-split-separate");
       if (!panes.length) {
         decoration?.remove();
-      } else if (!decoration) {
-        const surface = document.createElement("div");
-        surface.className = "zsg-split-decoration";
-        surface.setAttribute("aria-hidden", "true");
+        button?.remove();
+      } else {
         // Native pane selectors still see the tabs as the first and last children.
-        split.insertBefore(surface, panes[1].parentElement === split ? panes[1] : null);
+        const before = panes[1].parentElement === split ? panes[1] : null;
+        if (!decoration) {
+          const surface = document.createElement("div");
+          surface.className = "zsg-split-decoration";
+          surface.setAttribute("aria-hidden", "true");
+          split.insertBefore(surface, before);
+        }
+        if (!button) {
+          split.insertBefore(makeSplitSeparator(split), before);
+        }
       }
     }
+  }
+
+  function makeSplitSeparator(split) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "zsg-split-separate";
+    button.title = "Separate split view";
+    button.setAttribute("aria-label", button.title);
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("width", "24");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("viewBox", "0 0 24 12");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.5");
+    svg.setAttribute("stroke-linecap", "round");
+    for (const shape of ["M2 6H22", "M2 6H7 M9 9L12 3 M13 9L16 3 M18 6H22"]) {
+      const path = document.createElementNS(svgNS, "path");
+      path.setAttribute("d", shape);
+      svg.append(path);
+    }
+    button.append(svg);
+    button.addEventListener("mousedown", event => event.stopPropagation());
+    for (const type of ["keydown", "keyup"]) {
+      button.addEventListener(type, event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.stopPropagation();
+        }
+      });
+    }
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+      const panes = compactSplitPanes(split);
+      if (!panes.length || !button.isConnected) {
+        return;
+      }
+      const selected = panes.find(tab => tab.selected);
+      const focus = event.detail === 0 && document.activeElement === button;
+      if (split.localName === "tab-split-view-wrapper") {
+        split.unsplitTabs("icon_separate");
+      } else {
+        gZenViewSplitter.removeTabFromGroup(panes.find(tab => tab !== selected));
+      }
+      if (focus) {
+        (selected ?? panes[0]).focus();
+      }
+      schedule();
+    });
+    return button;
   }
 
   // Temporary sections for sites that aren't in a section but have at least
