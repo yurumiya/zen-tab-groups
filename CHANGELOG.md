@@ -4,15 +4,17 @@ Notable changes to Tab Groups. Versions match `version` in `theme.json`;
 bump `updatedAt` along with it (to the current UTC time), as that's what
 tells Sine an update is available.
 
-## [Unreleased]
+## [1.8.5] - 2026-12-31
 
 ### Changed
 
 - In the icon-only sidebar, mute the group line and header dash so the active tab's group-colored accent stands out.
-
-### Changed
-
 - Active accents on the icon-only group line use a contrasting shade of the section's color.
+- Grouped and ungrouped regular icon-only tabs use the same upper-right close-button placement.
+
+### Fixed
+
+- Split-view icons line up with standalone tab icons, and the active split indicator stays on the group line when switching panes.
 
 ## [1.8.4] - 2026-12-30
 
