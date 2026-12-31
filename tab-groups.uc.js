@@ -253,6 +253,21 @@
     :root:not([zen-sidebar-expanded="true"]) {
       --zsg-line-neutral: light-dark(#b8b8bf, #656570);
       .zsg-header > :not(.zsg-compact), .zsg-rest-clear { display: none !important; }
+      .zsg-rest[zsg-clear] {
+        --zsg-line: var(--zsg-neutral);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+        width: var(--zsg-compact-width);
+        margin-inline: 0;
+        padding-inline: 0;
+        gap: 4px;
+        &::after {
+          content: "";
+          height: 1px;
+          background: var(--zsg-line);
+        }
+        &[zsg-no-line]::after { visibility: hidden; }
+      }
       .zsg-rest[zsg-clear] .zsg-rest-compact-clear {
         appearance: none;
         display: grid;
@@ -272,7 +287,7 @@
         width: 16px;
         height: 16px;
         background: currentColor;
-        mask: url("chrome://browser/skin/zen-icons/trash.svg") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 3h8M2 7h6M2 11h4M10 10l4 4m0-4-4 4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
         pointer-events: none;
       }
       .zsg-header {
