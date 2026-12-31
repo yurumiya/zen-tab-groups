@@ -363,6 +363,45 @@
       padding-inline: 0;
       > tab { --tab-collapsed-background-width: var(--zsg-compact-width); }
     }
+    .zsg-split-decoration { display: none; }
+    :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
+      .zen-workspace-normal-tabs-section [zsg-split-pair] {
+      position: relative;
+      isolation: isolate;
+      border-radius: var(--zsg-card-radius);
+      &:is(tab-split-view-wrapper),
+      & > .tab-group-container {
+        outline: none;
+        box-shadow: none;
+        background-color: transparent !important;
+      }
+      & > .zsg-split-decoration {
+        display: block;
+        position: absolute;
+        inset-block: 2px;
+        inset-inline: calc(var(--zsg-row-edge, 0px) + 4px) var(--zsg-row-edge, 0px);
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: -1;
+        &::after {
+          content: "";
+          position: absolute;
+          inset-block: 6px;
+          inset-inline-end: 4px;
+          inline-size: 4px;
+          border: 1px solid color-mix(in srgb, currentColor 48%, transparent);
+          border-inline-start: 0;
+          border-start-end-radius: 3px;
+          border-end-end-radius: 3px;
+        }
+      }
+      &:is(:hover, :has(tab[selected])) > .zsg-split-decoration {
+        background-color: var(--tab-hover-background-color, light-dark(#00000014, #ffffff17));
+      }
+      &:has(tab[selected]) > .zsg-split-decoration {
+        background-color: var(--tab-selected-bgcolor, var(--tab-background-color-selected));
+      }
+    }
     :root:not([zen-sidebar-expanded="true"]):is([zsg-background="group"], [zsg-group-line]) {
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
         --zsg-row-edge: max(0px, (100% - var(--zsg-compact-width)) / 2);
@@ -438,10 +477,14 @@
           pointer-events: none;
         }
       }
+    }
+    :root:not([zen-sidebar-expanded="true"]) {
       :is(
-        .zen-workspace-normal-tabs-section > tab[zsg-group]:not([zen-glance-tab])[selected] > .tab-stack > .tab-background,
-        .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split] > tab[selected] > .tab-stack > .tab-background,
-        .zen-workspace-normal-tabs-section > tab-group[zsg-split]:has(tab[selected]) > .tab-group-container
+        &[zsg-group-line] .zen-workspace-normal-tabs-section > tab[zsg-group]:not([zen-glance-tab])[selected] > .tab-stack > .tab-background,
+        &[zsg-group-line] .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split] > tab[selected] > .tab-stack > .tab-background,
+        &[zsg-group-line] .zen-workspace-normal-tabs-section > tab-group[zsg-split]:has(tab[selected]) > .tab-group-container,
+        & #tabbrowser-tabs[orient="vertical"]:not([expanded]) tab-split-view-wrapper[zsg-split-pair]:not([zsg-split]) > tab[selected] > .tab-stack > .tab-background,
+        & #tabbrowser-tabs[orient="vertical"]:not([expanded]) tab-group[zsg-split-pair]:not([zsg-split]):has(tab[selected]) > .tab-group-container
       )::after {
         content: "";
         position: absolute;
@@ -453,10 +496,18 @@
         z-index: var(--zsg-accent-layer, -1);
         pointer-events: none;
       }
+      #tabbrowser-tabs[orient="vertical"]:not([expanded])
+        tab-split-view-wrapper[zsg-split-pair]:not([zsg-split]) > tab[selected] > .tab-stack > .tab-background {
+        position: relative;
+        isolation: isolate;
+      }
       /* Zen's split group can have a zero-width pane background in compact mode. */
-      .zen-workspace-normal-tabs-section > tab-group[zsg-split] {
+      :is(
+        &[zsg-group-line] .zen-workspace-normal-tabs-section > tab-group[zsg-split],
+        & #tabbrowser-tabs[orient="vertical"]:not([expanded]) tab-group[zsg-split-pair]:not([zsg-split])
+      ) {
         anchor-scope: --zsg-active-pane;
-        --zsg-accent-start: calc(var(--zsg-row-edge) + 1px);
+        --zsg-accent-start: calc(var(--zsg-row-edge, 0px) + 1px);
         --zsg-accent-top: calc(anchor(--zsg-active-pane top) + anchor-size(--zsg-active-pane height) * 0.2);
         --zsg-accent-bottom: calc(anchor(--zsg-active-pane bottom) + anchor-size(--zsg-active-pane height) * 0.2);
         --zsg-accent-layer: 1;
@@ -464,7 +515,10 @@
         > .tab-group-container { scale: none; }
         tab[selected] > .tab-stack { anchor-name: --zsg-active-pane; }
       }
-      .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split] > tab:active {
+      :is(
+        &[zsg-group-line] .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split],
+        & #tabbrowser-tabs[orient="vertical"]:not([expanded]) tab-split-view-wrapper[zsg-split-pair]:not([zsg-split])
+      ) > tab:active {
         /* Keep the pane's accent on the fixed wrapper track while pressing it. */
         scale: none !important;
         rotate: none !important;
@@ -1557,6 +1611,36 @@
 
   const splitTabs = el => [...el.querySelectorAll("tab")].filter(t => !t.closing);
 
+  function compactSplitPanes(split) {
+    if (!modEnabled || !isSplit(split) || !split.closest(".zen-workspace-normal-tabs-section")) {
+      return [];
+    }
+    const tabs = splitTabs(split);
+    return tabs.length === 2 && tabs.every(tab =>
+      !tab.matches('[pinned], [zen-essential], [zen-glance-tab], [zen-empty-tab]') &&
+      tab.linkedBrowser?.currentURI?.spec !== "about:opentabs"
+    ) ? tabs : [];
+  }
+
+  function updateCompactSplits() {
+    for (const split of document.querySelectorAll(
+      ".zen-workspace-normal-tabs-section :is(tab-group[split-view-group], tab-split-view-wrapper), [zsg-split-pair]"
+    )) {
+      const panes = compactSplitPanes(split);
+      split.toggleAttribute("zsg-split-pair", !!panes.length);
+      const decoration = split.querySelector(":scope > .zsg-split-decoration");
+      if (!panes.length) {
+        decoration?.remove();
+      } else if (!decoration) {
+        const surface = document.createElement("div");
+        surface.className = "zsg-split-decoration";
+        surface.setAttribute("aria-hidden", "true");
+        // Native pane selectors still see the tabs as the first and last children.
+        split.insertBefore(surface, panes[1].parentElement === split ? panes[1] : null);
+      }
+    }
+  }
+
   // Temporary sections for sites that aren't in a section but have at least
   // `min` tabs open in this space, in the order their first tab comes.
   // Automatic sections formed last time, by space: they stay until they're
@@ -1957,6 +2041,7 @@
           ungroupSplit(el);
         }
       }
+      updateCompactSplits();
     } catch (ex) {
       console.error("[Zen Tab Groups]", ex);
     }
@@ -2682,6 +2767,19 @@
           > .tab-group-container > tab:not([pinned], [zen-glance-tab]) > .tab-stack > .tab-content {
           padding-inline: 0 !important;
         }
+        :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
+          [zsg-split-pair] tab:not([multiselected]) > .tab-stack > .tab-background {
+          background-color: transparent !important;
+        }
+        :root:not([zen-sidebar-expanded="true"], [zsg-group-line]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
+          [zsg-split-pair][zsg-split] tab:is([selected], [visuallyselected]):not([multiselected])
+          > .tab-stack > .tab-background {
+          background-color: var(--tab-background-color-selected) !important;
+        }
+        :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
+          [zsg-split-pair]:not([zsg-split]) tab[visuallyselected] > .tab-stack > .tab-background {
+          background-image: none !important;
+        }
       `),
       windowUtils.USER_SHEET
     );
@@ -2724,7 +2822,7 @@
     }
     // TabBrowserDiscarded / TabBrowserInserted: a tab unloaded or loaded
     // again, for the Unload button.
-    for (const type of ["TabOpen", "TabClose", "TabMove", "TabPinned", "TabUnpinned", "TabSelect", "TabMultiSelect", "TabShow", "TabHide", "TabGrouped", "TabUngrouped", "TabBrowserDiscarded", "TabBrowserInserted"]) {
+    for (const type of ["TabOpen", "TabClose", "TabMove", "TabPinned", "TabUnpinned", "TabSelect", "TabMultiSelect", "TabShow", "TabHide", "TabGrouped", "TabUngrouped", "TabBrowserDiscarded", "TabBrowserInserted", "SplitViewTabChange", "SplitViewRemoved", "ZenSplitViewTabsSplit", "ZenTabRemovedFromSplit"]) {
       tabContainer.addEventListener(type, schedule);
     }
     window.addEventListener("ZenWorkspacesUIUpdate", schedule);
