@@ -357,6 +357,11 @@
       inset-inline-start: auto;
       inset-inline-end: -2px;
     }
+    :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
+      .zen-workspace-normal-tabs-section tab-split-view-wrapper {
+      margin-inline: 0;
+      padding-inline: 0;
+    }
     :root:not([zen-sidebar-expanded="true"]):is([zsg-background="group"], [zsg-group-line]) {
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
         --zsg-row-edge: max(0px, (100% - var(--zsg-compact-width)) / 2);
@@ -454,7 +459,14 @@
         --zsg-accent-top: calc(anchor(--zsg-active-pane top) + anchor-size(--zsg-active-pane height) * 0.2);
         --zsg-accent-bottom: calc(anchor(--zsg-active-pane bottom) + anchor-size(--zsg-active-pane height) * 0.2);
         --zsg-accent-layer: 1;
+        /* The press scale would make the container the accent's containing block. */
+        > .tab-group-container { scale: none; }
         tab[selected] > .tab-stack { anchor-name: --zsg-active-pane; }
+      }
+      .zen-workspace-normal-tabs-section > tab-split-view-wrapper[zsg-split] > tab:active {
+        /* Keep the pane's accent on the fixed wrapper track while pressing it. */
+        scale: none !important;
+        rotate: none !important;
       }
     }
     :root[zsg-background="group"][zsg-group-line]:not([zen-sidebar-expanded="true"]) {
@@ -2657,12 +2669,17 @@
       "data:text/css;charset=utf-8," + encodeURIComponent(CSS),
       windowUtils.AUTHOR_SHEET
     );
-    // Zenppuccin sets its accent in a user stylesheet with !important.
+    // Zenppuccin sets its accent and split padding in a user stylesheet with !important.
     windowUtils.loadSheetUsingURIString(
       "data:text/css;charset=utf-8," + encodeURIComponent(`
         :root[zsg-group-line]:not([zen-sidebar-expanded="true"])
           tab[zsg-group]:not([zen-glance-tab])[visuallyselected] > .tab-stack > .tab-background {
           background-image: none !important;
+        }
+        :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
+          .zen-workspace-normal-tabs-section tab-group[split-view-group]:not([zen-essential])
+          > .tab-group-container > tab:not([pinned], [zen-glance-tab]) > .tab-stack > .tab-content {
+          padding-inline: 0 !important;
         }
       `),
       windowUtils.USER_SHEET
