@@ -409,18 +409,32 @@
         anchor-name: --zsg-split-bottom;
       }
       & > .tab-group-container > tab::after { display: none; }
+      & > .tab-group-container,
+      & > .tab-group-container > tab {
+        overflow-clip-margin: 2px;
+      }
       &:is(tab-split-view-wrapper) > tab:first-of-type > .tab-stack {
         border-block-end-color: transparent;
+      }
+      & tab > .tab-stack > .tab-content > .tab-close-button {
+        display: none !important;
+        inset-block-start: -2px;
+      }
+      & tab:is(:hover, :focus-within, #tabbrowser-tabs[tablist-has-focus] .tablist-keyboard-focus)
+        > .tab-stack > .tab-content > .tab-close-button {
+        display: block !important;
+        visibility: visible !important;
       }
       & > .zsg-split-separate {
         appearance: none;
         display: grid;
         place-items: center;
         position: absolute;
-        inset-inline: 0;
+        /* Keep the lower pane's corner button clear of the divider hit area. */
+        inset-inline: 0 4px;
         inset-block-start: calc((anchor(--zsg-split-top bottom, 50%) + anchor(--zsg-split-bottom top, 50%)) / 2);
         margin-inline: auto;
-        inline-size: 26px;
+        inline-size: 20px;
         block-size: 14px;
         translate: 0 -50%;
         padding: 0;
@@ -1699,7 +1713,7 @@
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("width", "24");
+    svg.setAttribute("width", "20");
     svg.setAttribute("height", "12");
     svg.setAttribute("viewBox", "0 0 24 12");
     svg.setAttribute("fill", "none");
@@ -2898,6 +2912,20 @@
     }
 
     const tabContainer = gBrowser.tabContainer;
+    tabContainer.addEventListener("click", event => {
+      if (event.button !== 0 || event.getModifierState("Accel") ||
+          document.documentElement.getAttribute("zen-sidebar-expanded") === "true") {
+        return;
+      }
+      const close = event.target.closest?.(".tab-close-button");
+      const pane = close?.closest("tab");
+      const split = pane?.closest('#tabbrowser-tabs[orient="vertical"]:not([expanded]) [zsg-split-pair]');
+      if (pane?.multiselected && split && compactSplitPanes(split).includes(pane)) {
+        // Zen's normal close button closes the entire multiselection.
+        event.stopPropagation();
+        gBrowser.removeTab(pane, { animate: true, triggeringEvent: event });
+      }
+    }, true);
     const { PrivateBrowsingUtils } = ChromeUtils.importESModule("resource://gre/modules/PrivateBrowsingUtils.sys.mjs");
     const privateWindow = PrivateBrowsingUtils.isWindowPrivate(window);
     let eligibleIconSites = new Map();
