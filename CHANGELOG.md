@@ -4,6 +4,16 @@ Notable changes to Tab Groups. Versions match `version` in `theme.json`;
 bump `updatedAt` along with it (to the current UTC time), as that's what
 tells Sine an update is available.
 
+## [1.8.7] - 2026-12-31
+
+### Changed
+
+- Center Clear ungrouped tabs on the icon-only divider and give it a list-with-× icon.
+
+### Fixed
+
+- Center the compact split divider on the favicons and align its close buttons with standalone tabs, without clipping the upper button.
+
 ## [1.8.6] - 2026-12-31
 
 ### Changed

@@ -81,7 +81,7 @@ Appearance:
 - **Collapse arrow:** right of the name (default), left of it, or hidden. In the icon-only sidebar, the arrow sits beside the icon and points down when open or sideways when folded. Clicking a header toggles the section either way.
 - **Tab count:** when a section is folded (default), always, or never. In the icon-only sidebar, a visible count takes the chevron's place.
 - **Divider below sections:** a thin line between your sections and your other tabs.
-- **Zen's Clear button:** at the top as usual (default), on the divider below your sections, or both. On the divider it clears ungrouped tabs and keeps the current tab when clearing several. In the icon-only sidebar, the divider control is a trash icon. The control works with the divider line off; the top button stays available when there is no divider control.
+- **Zen's Clear button:** at the top as usual (default), on the divider below your sections, or both. On the divider it clears ungrouped tabs and keeps the current tab when clearing several. In the icon-only sidebar, a list-with-× icon sits in the center of the divider. The control works with the divider line off; the top button stays available when there is no divider control.
 
 Behavior:
 
