@@ -4,6 +4,14 @@ Notable changes to Tab Groups. Versions match `version` in `theme.json`;
 bump `updatedAt` along with it (to the current UTC time), as that's what
 tells Sine an update is available.
 
+## [1.8.8] - 2026-12-31
+
+### Changed
+
+- Compact splits of up to four tabs use a shared bracket and a divider at each pane boundary. Hover a divider to preview the cut, then activate it to separate the two sides without closing tabs.
+- A 2+2 cut keeps the active pair in place and preserves the rebuilt pair's orientation, order, and proportions where possible.
+- Both compact Clear placements use a centered list-with-× icon that is muted at rest.
+
 ## [1.8.7] - 2026-12-31
 
 ### Changed
