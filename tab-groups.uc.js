@@ -361,6 +361,7 @@
       .zen-workspace-normal-tabs-section tab-split-view-wrapper {
       margin-inline: 0;
       padding-inline: 0;
+      > tab { --tab-collapsed-background-width: var(--zsg-compact-width); }
     }
     :root:not([zen-sidebar-expanded="true"]):is([zsg-background="group"], [zsg-group-line]) {
       .zen-workspace-normal-tabs-section > :is(tab[zsg-group]:not([zen-glance-tab]), [zsg-split]) {
