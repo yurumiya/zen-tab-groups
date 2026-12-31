@@ -1684,21 +1684,26 @@
       const panes = compactSplitPanes(split);
       split.toggleAttribute("zsg-split-pair", !!panes.length);
       const decoration = split.querySelector(":scope > .zsg-split-decoration");
-      const button = split.querySelector(":scope > .zsg-split-separate");
+      let button = split.querySelector(":scope > .zsg-split-separate");
       if (!panes.length) {
         decoration?.remove();
         button?.remove();
       } else {
         // Native pane selectors still see the tabs as the first and last children.
         const before = panes[1].parentElement === split ? panes[1] : null;
+        if (!button) {
+          button = makeSplitSeparator(split);
+          split.insertBefore(button, before);
+        } else if (before && button.nextElementSibling !== before) {
+          split.insertBefore(button, before);
+        }
         if (!decoration) {
           const surface = document.createElement("div");
           surface.className = "zsg-split-decoration";
           surface.setAttribute("aria-hidden", "true");
-          split.insertBefore(surface, before);
-        }
-        if (!button) {
-          split.insertBefore(makeSplitSeparator(split), before);
+          split.insertBefore(surface, button);
+        } else if (before && decoration.nextElementSibling !== button) {
+          split.insertBefore(decoration, button);
         }
       }
     }
@@ -1727,13 +1732,7 @@
     }
     button.append(svg);
     button.addEventListener("mousedown", event => event.stopPropagation());
-    for (const type of ["keydown", "keyup"]) {
-      button.addEventListener(type, event => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.stopPropagation();
-        }
-      });
-    }
+    wireCompactButton(button);
     button.addEventListener("click", event => {
       event.stopPropagation();
       const panes = compactSplitPanes(split);
@@ -1747,10 +1746,18 @@
       } else {
         gZenViewSplitter.removeTabFromGroup(panes.find(tab => tab !== selected));
       }
-      if (focus) {
-        (selected ?? panes[0]).focus();
-      }
       schedule();
+      if (focus) {
+        requestAnimationFrame(() => {
+          const pane = selected ?? panes[0];
+          if (!pane.isConnected || pane.closing) {
+            return;
+          }
+          // The strip keeps DOM focus on its selected tab and tracks keyboard focus separately.
+          gBrowser.selectedTab?.focus();
+          gBrowser.tabContainer.ariaFocusedItem = pane;
+        });
+      }
     });
     return button;
   }
