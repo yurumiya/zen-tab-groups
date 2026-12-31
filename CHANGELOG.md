@@ -4,6 +4,18 @@ Notable changes to Tab Groups. Versions match `version` in `theme.json`;
 bump `updatedAt` along with it (to the current UTC time), as that's what
 tells Sine an update is available.
 
+## [1.8.6] - 2026-12-31
+
+### Changed
+
+- Two-tab splits in the icon-only sidebar use a bracket and a shared fill when selected or hovered.
+- The divider becomes a separator control on hover. Use it to return both panes to standalone tabs without closing them.
+- Hover over a split pane to reveal its own close button.
+
+### Fixed
+
+- Ungrouped split views now show which pane is active, and the divider remains visible while a split is active.
+
 ## [1.8.5] - 2026-12-31
 
 ### Changed
