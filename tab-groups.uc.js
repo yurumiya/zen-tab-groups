@@ -411,7 +411,11 @@
       & > .tab-group-container > tab::after { display: none; }
       & > .tab-group-container,
       & > .tab-group-container > tab {
-        overflow-clip-margin: 2px;
+        /* Leave room for the close button to overhang the rounded corner. */
+        overflow-clip-margin: 6px;
+      }
+      & > .tab-group-container > tab > .tab-stack > .tab-content > .tab-close-button {
+        inset-inline-end: -4px;
       }
       &:is(tab-split-view-wrapper) > tab:first-of-type > .tab-stack {
         border-block-end-color: transparent;
@@ -430,8 +434,7 @@
         display: grid;
         place-items: center;
         position: absolute;
-        /* Keep the lower pane's corner button clear of the divider hit area. */
-        inset-inline: 0 4px;
+        inset-inline: 0;
         inset-block-start: calc((anchor(--zsg-split-top bottom, 50%) + anchor(--zsg-split-bottom top, 50%)) / 2);
         margin-inline: auto;
         inline-size: 20px;
