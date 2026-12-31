@@ -255,6 +255,12 @@
         padding-inline: 0;
         gap: 4px;
         align-items: center;
+        &:is(
+          .zsg-rest,
+          .zen-workspace-pinned-tabs-section:not([hide-separator]) > .pinned-tabs-container-separator
+        ) {
+          margin-block-start: 4px;
+        }
         & > toolbarseparator {
           margin: 0;
           background: var(--zsg-line);
