@@ -353,7 +353,7 @@
       --zsg-card-radius: var(--border-radius-medium, 6px);
     }
     :root:not([zen-sidebar-expanded="true"]) #tabbrowser-tabs[orient="vertical"]:not([expanded])
-      tab[zsg-group]:not([zen-glance-tab]) > .tab-stack > .tab-content > .tab-close-button {
+      .zen-workspace-normal-tabs-section tab:not([pinned], [zen-glance-tab]) > .tab-stack > .tab-content > .tab-close-button {
       inset-inline-start: auto;
       inset-inline-end: -2px;
     }
